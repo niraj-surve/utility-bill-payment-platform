@@ -26,6 +26,12 @@ tags:
     description: Razorpay webhook, and the local checkout simulator.
   - name: Notifications
     description: The in-app inbox and reminder settings.
+  - name: Disputes
+    description: Disputes on payments, for customers, billers and staff.
+  - name: Back office
+    description: Operators and supervisors (/ops). Every action is audited.
+  - name: Biller portal
+    description: Biller users (/biller), always scoped to their own biller.
 
 paths:
   /auth/register:
@@ -554,6 +560,628 @@ paths:
               schema: { $ref: '#/components/schemas/NotificationPreferences' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
 
+  /disputes:
+    get:
+      tags: [Disputes]
+      operationId: listMyDisputes
+      summary: My disputes
+      responses:
+        '200': { $ref: '#/components/responses/DisputeList' }
+    post:
+      tags: [Disputes]
+      operationId: raiseDispute
+      summary: Raise a dispute on my payment
+      description: Needs an Idempotency-Key. One open dispute per payment (DISPUTE_ALREADY_OPEN).
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 64 } }
+      requestBody: { $ref: '#/components/requestBodies/RaiseDispute' }
+      responses:
+        '201': { $ref: '#/components/responses/DisputeOne' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /disputes/{id}:
+    get:
+      tags: [Disputes]
+      operationId: getMyDispute
+      summary: One of my disputes with its shared thread
+      parameters: [ { $ref: '#/components/parameters/AnyId' } ]
+      responses:
+        '200': { $ref: '#/components/responses/DisputeOne' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /disputes/{id}/comments:
+    post:
+      tags: [Disputes]
+      operationId: commentMyDispute
+      summary: Reply in my dispute
+      parameters: [ { $ref: '#/components/parameters/AnyId' } ]
+      requestBody: { $ref: '#/components/requestBodies/Comment' }
+      responses:
+        '200': { $ref: '#/components/responses/DisputeOne' }
+
+  /biller/payments:
+    get:
+      tags: [Biller portal]
+      operationId: billerPayments
+      summary: Payments to my biller
+      parameters:
+        - { name: from, in: query, required: false, schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date } }
+        - { name: state, in: query, required: false, schema: { $ref: '#/components/schemas/PaymentState' } }
+      responses:
+        '200':
+          description: Payments.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, state, amount, created_at]
+                      properties:
+                        id: { type: string, format: uuid }
+                        state: { $ref: '#/components/schemas/PaymentState' }
+                        amount: { $ref: '#/components/schemas/Money' }
+                        created_at: { type: string, format: date-time }
+
+  /biller/settlements:
+    get:
+      tags: [Biller portal]
+      operationId: billerSettlements
+      summary: Totals owed to my biller by day
+      description: From the BILLER_PAYABLE ledger account. Send Accept text/csv to download the report.
+      parameters:
+        - { name: from, in: query, required: false, schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Settlements.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [days, total]
+                properties:
+                  days:
+                    type: array
+                    items:
+                      type: object
+                      required: [date, payments, amount]
+                      properties:
+                        date: { type: string, format: date }
+                        payments: { type: integer }
+                        amount: { $ref: '#/components/schemas/Money' }
+                  total: { $ref: '#/components/schemas/Money' }
+            text/csv:
+              schema: { type: string }
+
+  /biller/disputes:
+    get:
+      tags: [Biller portal]
+      operationId: billerDisputes
+      summary: Disputes on my biller's payments
+      responses:
+        '200': { $ref: '#/components/responses/DisputeList' }
+    post:
+      tags: [Biller portal]
+      operationId: billerRaiseDispute
+      summary: Raise a dispute on a payment to my biller
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 64 } }
+      requestBody: { $ref: '#/components/requestBodies/RaiseDispute' }
+      responses:
+        '201': { $ref: '#/components/responses/DisputeOne' }
+
+  /biller/disputes/{id}:
+    get:
+      tags: [Biller portal]
+      operationId: billerDispute
+      summary: A dispute and its shared thread
+      parameters: [ { $ref: '#/components/parameters/AnyId' } ]
+      responses:
+        '200': { $ref: '#/components/responses/DisputeOne' }
+
+  /biller/disputes/{id}/comments:
+    post:
+      tags: [Biller portal]
+      operationId: billerCommentDispute
+      summary: Reply in a dispute
+      parameters: [ { $ref: '#/components/parameters/AnyId' } ]
+      requestBody: { $ref: '#/components/requestBodies/Comment' }
+      responses:
+        '200': { $ref: '#/components/responses/DisputeOne' }
+
+  /ops/payments:
+    get:
+      tags: [Back office]
+      operationId: opsSearchPayments
+      summary: Search payments
+      parameters:
+        - { name: state, in: query, required: false, schema: { $ref: '#/components/schemas/PaymentState' } }
+        - { name: user_email, in: query, required: false, schema: { type: string } }
+        - { name: biller_id, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: from, in: query, required: false, schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date } }
+        - { name: amount_min, in: query, required: false, schema: { type: string } }
+        - { name: amount_max, in: query, required: false, schema: { type: string } }
+        - { name: limit, in: query, required: false, schema: { type: integer } }
+      responses:
+        '200':
+          description: Matching payments, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/OpsPaymentRow' } }
+
+  /ops/payments/{id}:
+    get:
+      tags: [Back office]
+      operationId: opsPaymentDetail
+      summary: Everything about one payment
+      description: Timeline, gateway events, ledger entries and refund, side by side.
+      parameters: [ { $ref: '#/components/parameters/AnyId' } ]
+      responses:
+        '200':
+          description: The payment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpsPaymentDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /ops/payments/{id}/recheck:
+    post:
+      tags: [Back office]
+      operationId: opsRecheckPayment
+      summary: Ask the biller now
+      parameters: [ { $ref: '#/components/parameters/AnyId' } ]
+      responses:
+        '202': { description: Status check scheduled now. }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /ops/payments/{id}/refunds:
+    post:
+      tags: [Back office]
+      operationId: opsRequestRefund
+      summary: Start a refund
+      description: Up to ₹5,000 the refund starts at once; above, it waits for a second operator.
+      parameters:
+        - { $ref: '#/components/parameters/AnyId' }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [reason], properties: { reason: { type: string } } }
+      responses:
+        '202':
+          description: Started, or waiting for approval.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefundRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /ops/refunds/{id}/approval:
+    post:
+      tags: [Back office]
+      operationId: opsDecideRefund
+      summary: Approve or reject a refund (another operator)
+      parameters: [ { $ref: '#/components/parameters/AnyId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [APPROVED, REJECTED] }
+                note: { type: string }
+      responses:
+        '204': { description: Decided. }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /ops/payments/{id}/resolve:
+    post:
+      tags: [Back office]
+      operationId: opsResolvePayment
+      summary: Resolve a payment under review (supervisor)
+      parameters: [ { $ref: '#/components/parameters/AnyId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome, note]
+              properties:
+                outcome: { type: string, enum: [COMPLETE, REFUND] }
+                note: { type: string }
+      responses:
+        '202':
+          description: A refund was started or is waiting for approval.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefundRequest' }
+        '204': { description: Completed. }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ops/queue:
+    get:
+      tags: [Back office]
+      operationId: opsQueue
+      summary: Work queue
+      responses:
+        '200':
+          description: Payments needing attention, refunds awaiting approval, open disputes, reconciliation exceptions.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payments: { type: array, items: { type: object, additionalProperties: true } }
+                  refunds_awaiting_approval: { type: array, items: { type: object, additionalProperties: true } }
+                  open_disputes: { type: array, items: { type: object, additionalProperties: true } }
+                  reconciliation_exceptions: { type: array, items: { type: object, additionalProperties: true } }
+
+  /ops/metrics/summary:
+    get:
+      tags: [Back office]
+      operationId: opsMetrics
+      summary: Dashboard counts
+      responses:
+        '200':
+          description: Counts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payments_by_state, success_rate_last24h, queue_depth, refunds_awaiting_approval, dead_jobs]
+                properties:
+                  payments_by_state: { type: object, additionalProperties: { type: integer } }
+                  success_rate_last24h: { type: number }
+                  queue_depth: { type: integer }
+                  refunds_awaiting_approval: { type: integer }
+                  dead_jobs: { type: integer }
+
+  /ops/disputes:
+    get:
+      tags: [Back office]
+      operationId: opsDisputes
+      summary: Dispute queue
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [OPEN, INVESTIGATING, RESOLVED, REJECTED] } }
+      responses:
+        '200': { $ref: '#/components/responses/DisputeList' }
+
+  /ops/disputes/{id}:
+    get:
+      tags: [Back office]
+      operationId: opsDispute
+      summary: A dispute with its full thread
+      parameters: [ { $ref: '#/components/parameters/AnyId' } ]
+      responses:
+        '200': { $ref: '#/components/responses/DisputeOne' }
+
+  /ops/disputes/{id}/comments:
+    post:
+      tags: [Back office]
+      operationId: opsCommentDispute
+      summary: Reply (shared with the customer, or internal)
+      parameters: [ { $ref: '#/components/parameters/AnyId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string }
+                visibility: { type: string, enum: [CUSTOMER, INTERNAL] }
+      responses:
+        '200': { $ref: '#/components/responses/DisputeOne' }
+
+  /ops/disputes/{id}/resolution:
+    post:
+      tags: [Back office]
+      operationId: opsResolveDispute
+      summary: Resolve or reject a dispute
+      parameters: [ { $ref: '#/components/parameters/AnyId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, resolution]
+              properties:
+                status: { type: string, enum: [RESOLVED, REJECTED] }
+                resolution: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/DisputeOne' }
+
+  /ops/reconciliation/runs:
+    get:
+      tags: [Back office]
+      operationId: opsReconRuns
+      summary: Daily reconciliation runs
+      responses:
+        '200':
+          description: Runs, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/ReconRun' } }
+    post:
+      tags: [Back office]
+      operationId: opsTriggerRecon
+      summary: Run reconciliation for a date (supervisor)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [run_date], properties: { run_date: { type: string, format: date } } }
+      responses:
+        '202':
+          description: The run (idempotent per date).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReconRun' }
+
+  /ops/reconciliation/runs/{id}/items:
+    get:
+      tags: [Back office]
+      operationId: opsReconItems
+      summary: Items of a run
+      parameters:
+        - { $ref: '#/components/parameters/AnyId' }
+        - { name: result, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: Items, mismatches first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/ReconItem' } }
+
+  /ops/reconciliation/items/{id}/resolution:
+    post:
+      tags: [Back office]
+      operationId: opsResolveReconItem
+      summary: Resolve or escalate a mismatch
+      parameters: [ { $ref: '#/components/parameters/AnyId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, note]
+              properties:
+                status: { type: string, enum: [RESOLVED, ESCALATED] }
+                note: { type: string }
+      responses:
+        '200':
+          description: The item.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReconItem' }
+
+  /ops/billers:
+    get:
+      tags: [Back office]
+      operationId: opsBillers
+      summary: Billers with their circuit-breaker state
+      responses:
+        '200':
+          description: Billers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/OpsBiller' } }
+
+  /ops/billers/{id}:
+    patch:
+      tags: [Back office]
+      operationId: opsSetBillerStatus
+      summary: Enable or disable a biller (supervisor)
+      parameters: [ { $ref: '#/components/parameters/AnyId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [status], properties: { status: { type: string, enum: [ACTIVE, DISABLED] } } }
+      responses:
+        '200':
+          description: The biller.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpsBiller' }
+
+  /ops/users:
+    get:
+      tags: [Back office]
+      operationId: opsUsers
+      summary: Look up accounts (supervisor)
+      parameters:
+        - { name: email, in: query, required: false, schema: { type: string } }
+        - { name: role, in: query, required: false, schema: { $ref: '#/components/schemas/Role' } }
+      responses:
+        '200':
+          description: Accounts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/OpsUser' } }
+    post:
+      tags: [Back office]
+      operationId: opsCreateUser
+      summary: Create a staff or biller account (supervisor)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role, initial_password]
+              properties:
+                email: { type: string, format: email }
+                role: { $ref: '#/components/schemas/Role' }
+                biller_id: { type: string, format: uuid }
+                initial_password: { type: string, minLength: 10 }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpsUser' }
+
+  /ops/users/{id}:
+    patch:
+      tags: [Back office]
+      operationId: opsSetUserStatus
+      summary: Lock, unlock or deactivate an account (supervisor)
+      parameters: [ { $ref: '#/components/parameters/AnyId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [status], properties: { status: { type: string, enum: [ACTIVE, LOCKED, DEACTIVATED] } } }
+      responses:
+        '200':
+          description: The account.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpsUser' }
+
+  /ops/audit:
+    get:
+      tags: [Back office]
+      operationId: opsAudit
+      summary: Audit trail (supervisor)
+      parameters:
+        - { name: actor, in: query, required: false, schema: { type: string } }
+        - { name: entity_type, in: query, required: false, schema: { type: string } }
+        - { name: entity_id, in: query, required: false, schema: { type: string } }
+        - { name: from, in: query, required: false, schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Audit events, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, actor_id, actor_role, action, entity_type, entity_id, detail, at]
+                      properties:
+                        id: { type: integer }
+                        actor_id: { type: string }
+                        actor_role: { type: string }
+                        action: { type: string }
+                        entity_type: { type: string }
+                        entity_id: { type: string }
+                        detail: { type: string }
+                        at: { type: string, format: date-time }
+
+  /ops/jobs:
+    get:
+      tags: [Back office]
+      operationId: opsJobs
+      summary: Background jobs (DEAD by default)
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [PENDING, RUNNING, DEAD, DONE] } }
+        - { name: type, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: Jobs.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, type, dedupe_key, status, attempts, max_attempts, run_at, updated_at]
+                      properties:
+                        id: { type: string, format: uuid }
+                        type: { type: string }
+                        dedupe_key: { type: string }
+                        status: { type: string }
+                        attempts: { type: integer }
+                        max_attempts: { type: integer }
+                        run_at: { type: string, format: date-time }
+                        last_error: { type: [string, 'null'] }
+                        updated_at: { type: string, format: date-time }
+
+  /ops/jobs/{id}/retry:
+    post:
+      tags: [Back office]
+      operationId: opsRetryJob
+      summary: Retry a dead job
+      parameters: [ { $ref: '#/components/parameters/AnyId' } ]
+      responses:
+        '202': { description: Back in the queue. }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /ops/dead-letters:
+    get:
+      tags: [Back office]
+      operationId: opsDeadLetters
+      summary: Kafka records that failed 3 attempts
+      parameters:
+        - { name: topic, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: Dead letters.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, topic, value, received_at]
+                      properties:
+                        id: { type: string, format: uuid }
+                        topic: { type: string }
+                        record_key: { type: [string, 'null'] }
+                        value: { type: string }
+                        error: { type: [string, 'null'] }
+                        received_at: { type: string, format: date-time }
+
 security:
   - bearerAuth: []
 
@@ -582,6 +1210,11 @@ components:
       required: false
       description: Send `api` to receive the refresh token in the response body.
       schema: { type: string, enum: [web, api] }
+    AnyId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     BillId:
       name: id
       in: path
@@ -603,7 +1236,39 @@ components:
       required: false
       schema: { type: string }
 
+  requestBodies:
+    RaiseDispute:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [payment_id, reason, description]
+            properties:
+              payment_id: { type: string, format: uuid }
+              reason: { type: string, maxLength: 80 }
+              description: { type: string, maxLength: 4000 }
+    Comment:
+      required: true
+      content:
+        application/json:
+          schema: { type: object, required: [body], properties: { body: { type: string, maxLength: 4000 } } }
+
   responses:
+    DisputeList:
+      description: Disputes, newest first.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [items]
+            properties:
+              items: { type: array, items: { $ref: '#/components/schemas/Dispute' } }
+    DisputeOne:
+      description: A dispute with the thread the caller may see.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Dispute' }
     Tokens:
       description: New tokens. A `Set-Cookie` header carries the refresh token.
       headers:
@@ -884,6 +1549,162 @@ components:
         quiet_end: { type: string, example: '08:00' }
         time_zone: { type: string, example: Asia/Kolkata }
 
+    Dispute:
+      type: object
+      required: [id, payment_id, status, reason, description, raised_by_role, created_at, comments]
+      properties:
+        id: { type: string, format: uuid }
+        payment_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        biller_id: { type: string, format: uuid }
+        raised_by_role: { type: string, enum: [CUSTOMER, BILLER_USER] }
+        status: { type: string, enum: [OPEN, INVESTIGATING, RESOLVED, REJECTED] }
+        reason: { type: string }
+        description: { type: string }
+        resolution: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        comments:
+          type: array
+          items:
+            type: object
+            required: [id, author_role, body, visibility, created_at]
+            properties:
+              id: { type: string, format: uuid }
+              author_id: { type: string, format: uuid }
+              author_role: { type: string }
+              body: { type: string }
+              visibility: { type: string, enum: [SHARED, INTERNAL] }
+              created_at: { type: string, format: date-time }
+
+    OpsPaymentRow:
+      type: object
+      required: [id, state, display_status, amount, fee, total, created_at, state_entered_at]
+      properties:
+        id: { type: string, format: uuid }
+        state: { $ref: '#/components/schemas/PaymentState' }
+        display_status: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        fee: { $ref: '#/components/schemas/Money' }
+        total: { $ref: '#/components/schemas/Money' }
+        user_email: { type: [string, 'null'] }
+        biller_name: { type: string }
+        created_at: { type: string, format: date-time }
+        state_entered_at: { type: string, format: date-time }
+
+    OpsPaymentDetail:
+      type: object
+      required: [payment, user_id, bill_id, timeline, gateway_events, ledger]
+      properties:
+        payment: { $ref: '#/components/schemas/OpsPaymentRow' }
+        user_id: { type: string, format: uuid }
+        bill_id: { type: string, format: uuid }
+        timeline:
+          type: array
+          items:
+            type: object
+            required: [to_state, reason, actor, at]
+            properties:
+              from_state: { type: [string, 'null'] }
+              to_state: { type: string }
+              reason: { type: string }
+              actor: { type: string }
+              at: { type: string, format: date-time }
+        razorpay_order_id: { type: [string, 'null'] }
+        razorpay_payment_id: { type: [string, 'null'] }
+        gateway_events:
+          type: array
+          items:
+            type: object
+            required: [event_id, type, received_at]
+            properties:
+              event_id: { type: string }
+              type: { type: string }
+              outcome: { type: [string, 'null'] }
+              received_at: { type: string, format: date-time }
+              processed_at: { type: [string, 'null'], format: date-time }
+        ledger:
+          type: array
+          items:
+            type: object
+            required: [entry_no, kind, account, side, amount, at]
+            properties:
+              entry_no: { type: integer }
+              kind: { type: string }
+              account: { type: string }
+              side: { type: string }
+              amount: { $ref: '#/components/schemas/Money' }
+              at: { type: string, format: date-time }
+        refund:
+          type: [object, 'null']
+          properties:
+            id: { type: string, format: uuid }
+            amount: { type: number }
+            status: { type: string }
+            reason: { type: string }
+            requested_by: { type: string }
+            razorpay_refund_id: { type: [string, 'null'] }
+            created_at: { type: string, format: date-time }
+        receipt_number: { type: [string, 'null'] }
+
+    RefundRequest:
+      type: object
+      required: [refund_id, awaiting_approval]
+      properties:
+        refund_id: { type: string, format: uuid }
+        awaiting_approval: { type: boolean }
+
+    ReconRun:
+      type: object
+      required: [id, run_date, status, payment_count, mismatch_count, triggered_by, started_at]
+      properties:
+        id: { type: string, format: uuid }
+        run_date: { type: string, format: date }
+        status: { type: string, enum: [RUNNING, COMPLETED, FAILED] }
+        payment_count: { type: integer }
+        mismatch_count: { type: integer }
+        triggered_by: { type: string }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+
+    ReconItem:
+      type: object
+      required: [id, run_id, result, status]
+      properties:
+        id: { type: string, format: uuid }
+        run_id: { type: string, format: uuid }
+        payment_id: { type: [string, 'null'], format: uuid }
+        result: { type: string }
+        gateway_amount: { type: [number, 'null'] }
+        ledger_amount: { type: [number, 'null'] }
+        biller_amount: { type: [number, 'null'] }
+        detail: { type: [string, 'null'] }
+        status: { type: string, enum: [MATCHED, OPEN, RESOLVED, ESCALATED] }
+        resolution: { type: [string, 'null'] }
+        resolved_by: { type: [string, 'null'] }
+
+    OpsBiller:
+      type: object
+      required: [id, code, name, category, status, breaker_state]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        category: { $ref: '#/components/schemas/BillerCategory' }
+        status: { type: string, enum: [ACTIVE, DISABLED] }
+        breaker_state: { type: string, enum: [CLOSED, OPEN, HALF_OPEN] }
+
+    OpsUser:
+      type: object
+      required: [id, email, role, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        status: { type: string }
+        biller_id: { type: [string, 'null'], format: uuid }
+        created_at: { type: string, format: date-time }
+
     Problem:
       type: object
       description: RFC 9457 problem details. Clients switch on `code`, never on the text.
@@ -902,7 +1723,8 @@ components:
             EMAIL_ALREADY_REGISTERED, ACCOUNT_LOCKED, ACCOUNT_ALREADY_LINKED, CONSUMER_NOT_FOUND,
             BILLER_UNAVAILABLE, BILL_ALREADY_PAID, BILL_NOT_PAYABLE, AMOUNT_OUT_OF_RANGE,
             AMOUNT_NOT_BILL_AMOUNT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, GATEWAY_UNAVAILABLE,
-            INVALID_WEBHOOK_SIGNATURE, RECEIPT_NOT_READY, RATE_LIMITED, INTERNAL_ERROR, and more as
+            INVALID_WEBHOOK_SIGNATURE, RECEIPT_NOT_READY, PAYMENT_NOT_REFUNDABLE, SECOND_APPROVER_REQUIRED,
+            SAME_APPROVER, STATE_CONFLICT, DISPUTE_ALREADY_OPEN, RATE_LIMITED, INTERNAL_ERROR, and more as
             features are added.
         trace_id: { type: string, description: Quote this to support. }
         errors:
