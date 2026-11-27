@@ -15,6 +15,8 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'accounts' },
       { path: 'accounts', title: 'My accounts · BillPay', loadComponent: () => import('./accounts/accounts').then((m) => m.Accounts) },
+      { path: 'accounts/new', title: 'Link an account · BillPay', loadComponent: () => import('./accounts/link-account').then((m) => m.LinkAccount) },
+      { path: 'accounts/:id/bills', title: 'Bills · BillPay', loadComponent: () => import('./bills/account-bills').then((m) => m.AccountBills) },
     ],
   },
   { path: '**', redirectTo: '' },
