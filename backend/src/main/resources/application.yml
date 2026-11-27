@@ -3,9 +3,22 @@
 spring:
   application:
     name: billpay
+  # Local runs read the repo's git-ignored .env file (same values Docker Compose uses).
+  # The two paths cover starting from the repo root or from backend/. Real deployments
+  # set plain environment variables instead.
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
   threads:
     virtual:
       enabled: true   # Java 25 virtual threads for requests and jobs (ADR-005)
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:billpay}
+    username: ${POSTGRES_USER:billpay}
+    password: ${POSTGRES_PASSWORD}
+    hikari:
+      maximum-pool-size: 10   # api and worker each hold their own pool
 
 server:
   port: 8080
