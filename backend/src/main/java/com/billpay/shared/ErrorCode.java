@@ -32,6 +32,7 @@ public enum ErrorCode {
     SECOND_APPROVER_REQUIRED(HttpStatus.CONFLICT, "Second approver required"),
     SAME_APPROVER(HttpStatus.FORBIDDEN, "Approver must be another person"),
     STATE_CONFLICT(HttpStatus.CONFLICT, "Not possible in the current state"),
+    DISPUTE_ALREADY_OPEN(HttpStatus.CONFLICT, "Dispute already open"),
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong");
 

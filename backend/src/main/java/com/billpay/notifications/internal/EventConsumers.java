@@ -60,6 +60,25 @@ class EventConsumers {
         });
     }
 
+    /** The customer hears when staff or the biller reply in the shared thread, and when it is resolved. */
+    @KafkaListener(topics = Outbox.DISPUTE_EVENTS, groupId = "notifications")
+    public void onDisputeEvent(String json) {
+        EventEnvelope event = EventEnvelope.fromJson(json);
+        boolean replyFromOthers = event.type().equals("DisputeCommented") && !"CUSTOMER".equals(event.payloadString("author_role"));
+        if (!replyFromOthers && !event.type().equals("DisputeResolved")) {
+            return;
+        }
+        transaction.executeWithoutResult(status -> {
+            if (!processed.firstTime("notifications.disputes", event.eventId())) {
+                return;
+            }
+            Map<String, String> values = new HashMap<>();
+            event.payload().forEach((k, v) -> values.put(k, v == null ? null : v.toString()));
+            notifications.notify(UUID.fromString(event.payloadString("user_id")),
+                    replyFromOthers ? "DISPUTE_REPLY" : "DISPUTE_RESOLVED", values, event.type() + ":" + event.eventId());
+        });
+    }
+
     @KafkaListener(topics = Outbox.BILLING_EVENTS, groupId = "notifications")
     public void onBillingEvent(String json) {
         EventEnvelope event = EventEnvelope.fromJson(json);

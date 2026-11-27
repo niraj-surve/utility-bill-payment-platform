@@ -50,6 +50,11 @@ final class Templates {
                     "Your " + v.get("biller_name") + " bill of " + rupees(v.get("amount")) + " was due on "
                             + date(v.get("due_date")) + ". Pay now to avoid late charges.",
                     "/pay/" + v.get("bill_id"));
+            case "DISPUTE_REPLY" -> new Message("New reply on your dispute",
+                    "There is a new reply on your dispute. Open it to read and respond.", "/disputes/" + v.get("dispute_id"));
+            case "DISPUTE_RESOLVED" -> new Message("Your dispute is closed",
+                    "Your dispute was " + ("REJECTED".equals(v.get("status")) ? "closed without a change" : "resolved") + ": "
+                            + v.get("resolution"), "/disputes/" + v.get("dispute_id"));
             default -> throw new IllegalArgumentException("Unknown template " + template);
         };
     }
