@@ -3,6 +3,7 @@ package com.billpay.identity.internal;
 import com.billpay.shared.ApiException;
 import com.billpay.shared.ErrorCode;
 import java.util.UUID;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +20,7 @@ class MeController {
     }
 
     @GetMapping("/api/v1/me")
+    @PreAuthorize("hasRole('CUSTOMER')")
     UserProfile me(@AuthenticationPrincipal Jwt token) {
         return users.findById(UUID.fromString(token.getSubject()))
                 .map(UserProfile::of)

@@ -16,6 +16,8 @@ tags:
     description: Registration, sign-in, token refresh and sign-out.
   - name: Profile
     description: The signed-in customer's own profile.
+  - name: Billers
+    description: The billers a customer can pay.
 
 paths:
   /auth/register:
@@ -149,6 +151,39 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
 
+  /billers:
+    get:
+      tags: [Billers]
+      operationId: listBillers
+      summary: List billers
+      description: CUSTOMER role only. The response may be cached by the client for 5 minutes.
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/BillerCategory' }
+      responses:
+        '200':
+          description: Billers sorted by name.
+          headers:
+            Cache-Control: { schema: { type: string, example: 'max-age=300, private' } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Biller' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: "`FORBIDDEN`: the caller's role may not use this endpoint."
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
 security:
   - bearerAuth: []
 
@@ -257,6 +292,23 @@ components:
         role: { $ref: '#/components/schemas/Role' }
         locale: { type: string, example: en-IN }
         created_at: { type: string, format: date-time }
+
+    BillerCategory:
+      type: string
+      enum: [ELECTRICITY, WATER, BROADBAND]
+
+    Biller:
+      type: object
+      required: [id, code, name, category, status]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, example: MOCK_ELECTRICITY }
+        name: { type: string, example: Mock Electricity Board }
+        category: { $ref: '#/components/schemas/BillerCategory' }
+        status:
+          type: string
+          enum: [ACTIVE, DISABLED]
+          description: A DISABLED biller is shown but cannot be used.
 
     Problem:
       type: object

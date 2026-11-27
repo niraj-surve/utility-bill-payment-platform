@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
@@ -19,9 +20,12 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
  * Who may call what. Default is deny: every endpoint needs a signed-in user unless listed here
- * as public. There are no server-side sessions; each request proves who it is with a token.
+ * as public. Each endpoint then states which roles may call it with
+ * {@code @PreAuthorize("hasRole('CUSTOMER')")}, next to its own code in its own module.
+ * There are no server-side sessions; each request proves who it is with a token.
  */
 @Configuration(proxyBeanMethods = false)
+@EnableMethodSecurity
 @EnableConfigurationProperties({JwtProperties.class, RefreshTokenProperties.class, LoginProtectionProperties.class})
 class SecurityConfiguration {
 
@@ -35,7 +39,6 @@ class SecurityConfiguration {
                         .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/error").permitAll()
-                        .requestMatchers("/api/v1/me").hasRole("CUSTOMER")
                         .anyRequest().authenticated())
                 // Read "Authorization: Bearer <token>" on every request and check it with AccessTokens.
                 .oauth2ResourceServer(oauth -> oauth
