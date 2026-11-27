@@ -24,6 +24,25 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       timeout: 2s   # fail fast instead of hanging a request when Redis is slow
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all                       # every in-sync replica has the event before it counts as sent
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true      # a retried send never duplicates the event in the topic
+        max.block.ms: 5000            # fail fast when Kafka is down; the outbox keeps the event
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+    consumer:
+      group-id: billpay
+      auto-offset-reset: earliest
+      enable-auto-commit: false       # commit offsets only after our database work commits
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
   jackson:
     property-naming-strategy: SNAKE_CASE   # JSON fields are snake_case (API Specification: Format)
 
@@ -73,6 +92,8 @@ billpay:
 logging:
   pattern:
     correlation: "[%X{trace_id:-}] "   # every log line shows the request's trace id
+  level:
+    org.apache.kafka: WARN             # Kafka clients print every setting at INFO
 
 server:
   port: 8080
