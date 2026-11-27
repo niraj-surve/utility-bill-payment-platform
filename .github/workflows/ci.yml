@@ -33,4 +33,8 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      - name: API client matches the contract
+        run: |
+          npm run generate:api
+          git diff --exit-code -- projects/api-client || (echo "::error::api/openapi.yaml changed but the client was not regenerated. Run: npm run generate:api" && exit 1)
       - run: npm run build:all
