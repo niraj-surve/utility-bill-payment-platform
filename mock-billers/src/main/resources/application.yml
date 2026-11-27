@@ -10,3 +10,11 @@ management:
     web:
       exposure:
         include: health
+
+mock:
+  electricity:
+    # Shared key the platform sends as X-Api-Key. A mock value for local runs; Compose and CI
+    # override it with MOCK_ELECTRICITY_API_KEY.
+    api-key: ${MOCK_ELECTRICITY_API_KEY:local-electricity-key}
+    # Share of requests answered with 503, like a real biller having a bad moment (FR-MB-1).
+    outage-rate: ${MOCK_ELECTRICITY_OUTAGE_RATE:0.05}
