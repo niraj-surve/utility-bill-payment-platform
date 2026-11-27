@@ -1,9 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Biller, linkBillerAccount, listBillers } from 'api-client';
+import { Api, Biller, FriendlyError, friendlyError, linkBillerAccount, listBillers } from 'api-client';
 import { Banner } from 'ui';
-import { FriendlyError, friendlyError } from '../core/problem';
 
 /**
  * /accounts/new: choose a biller and enter the consumer number. The server asks the biller to

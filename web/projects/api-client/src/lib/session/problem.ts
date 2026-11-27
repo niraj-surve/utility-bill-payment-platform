@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Problem } from 'api-client';
+import { Problem } from '../generated';
 
 /** What a screen needs from a failed request: a friendly message, field errors and the trace id. */
 export interface FriendlyError {

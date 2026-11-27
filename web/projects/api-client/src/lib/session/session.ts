@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Api, TokenResponse, login, logout, refresh, register } from 'api-client';
+import { Api, TokenResponse, login, logout, refresh, register } from '../generated';
 import { Observable, catchError, finalize, map, of, shareReplay, tap } from 'rxjs';
 
 /** What the portal needs to know about the signed-in user, read from the access token. */

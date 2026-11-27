@@ -1,9 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, Bill, listBills, refreshBills } from 'api-client';
+import { Api, Bill, FriendlyError, friendlyError, listBills, refreshBills } from 'api-client';
 import { Observable } from 'rxjs';
 import { Banner, BillStatusBadge, IndianDatePipe, MoneyPipe } from 'ui';
-import { FriendlyError, friendlyError } from '../core/problem';
 
 type BillsResponse = { items: Bill[]; biller_status: 'AVAILABLE' | 'UNAVAILABLE'; from_cache: boolean };
 

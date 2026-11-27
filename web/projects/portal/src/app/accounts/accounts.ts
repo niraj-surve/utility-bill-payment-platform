@@ -1,9 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, Biller, BillerAccount, listBillerAccounts, listBillers } from 'api-client';
+import { Api, Biller, BillerAccount, FriendlyError, friendlyError, listBillerAccounts, listBillers } from 'api-client';
 import { forkJoin } from 'rxjs';
 import { Banner } from 'ui';
-import { FriendlyError, friendlyError } from '../core/problem';
 
 /** /accounts: the customer's linked biller accounts. */
 @Component({

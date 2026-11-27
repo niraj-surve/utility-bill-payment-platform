@@ -2,8 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Banner } from 'ui';
-import { FriendlyError, friendlyError } from '../core/problem';
-import { Session } from '../core/session';
+import { FriendlyError, Session, friendlyError } from 'api-client';
 
 type Field = 'email' | 'phone' | 'password';
 

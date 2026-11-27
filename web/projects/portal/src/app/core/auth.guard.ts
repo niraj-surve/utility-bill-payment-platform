@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { Session } from './session';
+import { Session } from 'api-client';
 
 /**
  * Only signed-in customers may open portal pages; everyone else goes to the sign-in page and

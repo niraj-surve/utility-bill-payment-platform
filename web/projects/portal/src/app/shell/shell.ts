@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { Session } from '../core/session';
+import { Session } from 'api-client';
 
 /** The frame around every signed-in page: header, navigation and sign out. */
 @Component({
