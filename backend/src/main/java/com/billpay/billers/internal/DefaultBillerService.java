@@ -52,6 +52,11 @@ class DefaultBillerService implements BillerService {
     }
 
     @Override
+    public String name(UUID billerId) {
+        return billers.findById(billerId).map(BillerRepository.Biller::name).orElse("Biller");
+    }
+
+    @Override
     public BillerPayResult pay(UUID billerId, String consumerNumber, BigDecimal amount, String reference) {
         BillerRepository.Biller biller = billers.findById(billerId).orElse(null);
         BillerAdapter adapter = biller == null ? null : adapters.get(biller.code());

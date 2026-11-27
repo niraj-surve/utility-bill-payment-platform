@@ -19,6 +19,9 @@ public interface BillerService {
      */
     boolean isAvailable(UUID billerId);
 
+    /** The biller's display name, for receipts and lists. */
+    String name(UUID billerId);
+
     /**
      * Pays the bill at the biller. {@code reference} is always our payment id, so a retry or a
      * status check refers to the same payment and can never pay twice.

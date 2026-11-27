@@ -30,7 +30,7 @@ public final class PaymentTestSupport {
             String amount, boolean payable, FetchedBill.Status status) {
         String token = TestUsers.customerToken(client);
         String number = String.valueOf(1_000_000_000L + (long) (Math.random() * 8_999_999_999L));
-        FetchedBill bill = new FetchedBill("EB-" + number, LocalDate.now().minusDays(10), LocalDate.now().plusDays(10),
+        FetchedBill bill = new FetchedBill("EB-TEST-" + UUID.randomUUID().toString().substring(0, 8), LocalDate.now().minusDays(10), LocalDate.now().plusDays(10),
                 new BigDecimal(amount), status, payable, "{}");
         when(billers.fetchBill(eq(BILLER), eq(number))).thenReturn(new BillFetchResult.Found(bill));
         String accountId = client.post().uri("/api/v1/biller-accounts")

@@ -69,6 +69,38 @@ class PaymentLifecycleTests {
                 .query(String.class).single()).isEqualTo("PAID");
         assertThat(jdbc.sql("SELECT biller_receipt FROM payments.receipt WHERE payment_id = CAST(:id AS uuid)")
                 .param("id", id).query(String.class).single()).isEqualTo("ER-777");
+
+        // The receipt: JSON by default, and a real PDF on request.
+        when(billers.name(BILLER)).thenReturn("Mock Electricity Board");
+        client.get().uri("/api/v1/payments/" + id + "/receipt").header("Authorization", "Bearer " + c.token()).exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.total").isEqualTo("1863.45")
+                .jsonPath("$.biller_receipt").isEqualTo("ER-777")
+                .jsonPath("$.biller_name").isEqualTo("Mock Electricity Board")
+                .jsonPath("$.consumer_number_masked").isEqualTo("••••" + c.consumerNumber().substring(6));
+        byte[] pdf = client.get().uri("/api/v1/payments/" + id + "/receipt")
+                .header("Authorization", "Bearer " + c.token()).header("Accept", "application/pdf").exchange()
+                .expectStatus().isOk()
+                .expectHeader().contentType("application/pdf")
+                .expectBody(byte[].class).returnResult().getResponseBody();
+        String text = new String(pdf, java.nio.charset.StandardCharsets.ISO_8859_1);
+        assertThat(text).startsWith("%PDF-1.4").endsWith("%%EOF\n").contains("Rs. 1863.45").contains("ER-777")
+                .doesNotContain(c.consumerNumber());   // the full consumer number never appears
+    }
+
+    @Test
+    void theReceiptIsNotReadyBeforeThePaymentCompletes() {
+        PaymentTestSupport.Customer c = customerWithBill(client, jdbc, billers, "1845.00");
+        String id = client.post().uri("/api/v1/payments")
+                .header("Authorization", "Bearer " + c.token()).header("Idempotency-Key", "key-" + UUID.randomUUID())
+                .body(Map.of("bill_id", c.billId(), "amount", "1845.00"))
+                .exchange().expectStatus().isCreated()
+                .returnResult(Map.class).getResponseBody().get("id").toString();
+
+        client.get().uri("/api/v1/payments/" + id + "/receipt").header("Authorization", "Bearer " + c.token()).exchange()
+                .expectStatus().isEqualTo(409)
+                .expectBody().jsonPath("$.code").isEqualTo("RECEIPT_NOT_READY");
     }
 
     @Test
