@@ -19,6 +19,12 @@ spring:
     password: ${POSTGRES_PASSWORD}
     hikari:
       maximum-pool-size: 10   # api and worker each hold their own pool
+  jackson:
+    property-naming-strategy: SNAKE_CASE   # JSON fields are snake_case (API Specification: Format)
+
+logging:
+  pattern:
+    correlation: "[%X{trace_id:-}] "   # every log line shows the request's trace id
 
 server:
   port: 8080

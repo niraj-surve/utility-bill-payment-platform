@@ -1,0 +1,37 @@
+package com.billpay.shared;
+
+import org.springframework.http.HttpStatus;
+
+/**
+ * Stable error codes from the API Specification's error catalogue. Clients switch on the code,
+ * never on the message text, so a code never changes meaning once published. New codes are
+ * added here as each feature is built.
+ */
+public enum ErrorCode {
+
+    VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "The request is not valid"),
+    UNAUTHENTICATED(HttpStatus.UNAUTHORIZED, "Sign-in required"),
+    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Wrong email or password"),
+    FORBIDDEN(HttpStatus.FORBIDDEN, "Not allowed"),
+    NOT_FOUND(HttpStatus.NOT_FOUND, "Not found"),
+    EMAIL_ALREADY_REGISTERED(HttpStatus.CONFLICT, "Email already registered"),
+    ACCOUNT_LOCKED(HttpStatus.LOCKED, "Account locked"),
+    RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),
+    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong");
+
+    private final HttpStatus status;
+    private final String title;
+
+    ErrorCode(HttpStatus status, String title) {
+        this.status = status;
+        this.title = title;
+    }
+
+    public HttpStatus status() {
+        return status;
+    }
+
+    public String title() {
+        return title;
+    }
+}
