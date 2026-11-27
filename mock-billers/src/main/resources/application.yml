@@ -18,3 +18,26 @@ mock:
     api-key: ${MOCK_ELECTRICITY_API_KEY:local-electricity-key}
     # Share of requests answered with 503, like a real biller having a bad moment (FR-MB-1).
     outage-rate: ${MOCK_ELECTRICITY_OUTAGE_RATE:0.05}
+  water:
+    api-key: ${MOCK_WATER_API_KEY:local-water-key}
+    latency-ms: ${MOCK_WATER_LATENCY_MS:1500}    # the water board is slow
+  broadband:
+    api-key: ${MOCK_BROADBAND_API_KEY:local-broadband-key}
+    rate-per-second: 5
+    # Where payment results are sent; the platform verifies the signature with the same secret.
+    callback-url: ${MOCK_BROADBAND_CALLBACK_URL:http://localhost:8080/api/v1/webhooks/billers/broadband}
+    callback-secret: ${MOCK_BROADBAND_CALLBACK_SECRET:local-broadband-callback-secret}
+    callback-delay-ms: 3000
+  admin:
+    # Failure injection (FR-MB-2): only in the demo profile, protected by a shared secret.
+    enabled: false
+
+---
+spring:
+  config:
+    activate:
+      on-profile: demo
+mock:
+  admin:
+    enabled: true
+    secret: ${MOCK_ADMIN_SECRET:local-admin-secret}

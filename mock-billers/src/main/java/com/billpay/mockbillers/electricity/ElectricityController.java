@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import com.billpay.mockbillers.admin.Behaviours;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,14 +28,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/electricity")
 class ElectricityController {
 
+    static final String NAME = "electricity";
+
     private final ElectricityAccounts accounts;
     private final ElectricityPayments payments;
     private final ElectricityProperties properties;
+    private final Behaviours behaviours;
 
-    ElectricityController(ElectricityAccounts accounts, ElectricityPayments payments, ElectricityProperties properties) {
+    ElectricityController(ElectricityAccounts accounts, ElectricityPayments payments, ElectricityProperties properties,
+            Behaviours behaviours) {
         this.accounts = accounts;
         this.payments = payments;
         this.properties = properties;
+        this.behaviours = behaviours;
     }
 
     record PayRequest(String consumerNo, BigDecimal amount, String reference) {
@@ -47,8 +53,12 @@ class ElectricityController {
         if (!validKey(apiKey)) {
             return error(HttpStatus.UNAUTHORIZED, "INVALID_API_KEY", "Missing or wrong X-Api-Key");
         }
-        if (ThreadLocalRandom.current().nextDouble() < properties.outageRate()) {
+        Behaviours.Mode mode = behaviours.current(NAME);
+        if (mode == Behaviours.Mode.DOWN || ThreadLocalRandom.current().nextDouble() < properties.outageRate()) {
             return error(HttpStatus.SERVICE_UNAVAILABLE, "TEMPORARILY_UNAVAILABLE", "Billing system busy, retry later");
+        }
+        if (mode == Behaviours.Mode.TIMEOUT) {
+            Behaviours.stall();
         }
         if (consumerNumber == null || !consumerNumber.matches("\\d{10}")) {
             return error(HttpStatus.BAD_REQUEST, "INVALID_CONSUMER_NUMBER", "Consumer number must be 10 digits");
@@ -72,13 +82,28 @@ class ElectricityController {
         if (!validKey(apiKey)) {
             return error(HttpStatus.UNAUTHORIZED, "INVALID_API_KEY", "Missing or wrong X-Api-Key");
         }
-        if (ThreadLocalRandom.current().nextDouble() < properties.outageRate()) {
+        Behaviours.Mode mode = behaviours.current(NAME);
+        if (mode == Behaviours.Mode.DOWN || ThreadLocalRandom.current().nextDouble() < properties.outageRate()) {
             return error(HttpStatus.SERVICE_UNAVAILABLE, "TEMPORARILY_UNAVAILABLE", "Billing system busy, retry later");
+        }
+        if (mode == Behaviours.Mode.TIMEOUT) {
+            Behaviours.stall();
+            return error(HttpStatus.GATEWAY_TIMEOUT, "TIMEOUT", "Took too long");
+        }
+        if (mode == Behaviours.Mode.REJECT) {
+            return error(HttpStatus.UNPROCESSABLE_CONTENT, "REJECTED_BY_BILLER", "Payment refused (injected)");
+        }
+        if (mode == Behaviours.Mode.DUPLICATE_REFERENCE && request.reference() != null && payments.find(request.reference()).isPresent()) {
+            return error(HttpStatus.CONFLICT, "DUPLICATE_REFERENCE", "Reference already used");
         }
         if (request.reference() == null || request.consumerNo() == null || request.amount() == null) {
             return error(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "consumerNo, amount and reference are required");
         }
-        return switch (payments.pay(request.consumerNo(), request.amount(), request.reference())) {
+        var outcome = payments.pay(request.consumerNo(), request.amount(), request.reference());
+        if (mode == Behaviours.Mode.TIMEOUT_AFTER_ACCEPT) {
+            Behaviours.stall();   // the payment IS taken; the caller just never hears in time
+        }
+        return switch (outcome) {
             case ElectricityPayments.Outcome.Accepted accepted -> ResponseEntity.ok(accepted.payment());
             case ElectricityPayments.Outcome.Refused refused -> error(
                     "CONSUMER_NOT_FOUND".equals(refused.errorCode()) ? HttpStatus.NOT_FOUND : HttpStatus.UNPROCESSABLE_CONTENT,
