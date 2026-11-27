@@ -4,6 +4,7 @@ import com.billpay.billers.BillerCategory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -34,6 +35,13 @@ class BillerRepository {
                 .param("category", category == null ? null : category.name())
                 .query(BillerRepository::map)
                 .list();
+    }
+
+    Optional<Biller> findById(UUID id) {
+        return jdbc.sql("SELECT id, code, name, category, status FROM billers.biller WHERE id = :id")
+                .param("id", id)
+                .query(BillerRepository::map)
+                .optional();
     }
 
     private static Biller map(ResultSet rs, int rowNum) throws SQLException {

@@ -33,6 +33,19 @@ billpay:
     data-key-id: ${DATA_KEY_ID:k1}
     data-key-file: ${DATA_KEY_FILE:}
     blind-index-key-file: ${BLIND_INDEX_KEY_FILE:}
+  billers:
+    connections:
+      "[MOCK_ELECTRICITY]":
+        base-url: ${MOCK_ELECTRICITY_URL:http://localhost:9090/electricity}
+        api-key: ${MOCK_ELECTRICITY_API_KEY:local-electricity-key}
+        read-timeout: 2s
+    resilience:            # see BillerCallExecutor
+      time-limit: 3s
+      failure-rate-percent: 50
+      window-size: 10
+      minimum-calls: 5
+      open-for: 30s
+      max-concurrent-calls: 20
   security:
     jwt:
       issuer: billpay
