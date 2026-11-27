@@ -1,5 +1,6 @@
 package com.billpay.identity.internal;
 
+import com.billpay.identity.Role;
 import com.billpay.shared.ApiException;
 import com.billpay.shared.ErrorCode;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -50,14 +51,17 @@ class AuthController {
     private final AccessTokens accessTokens;
     private final RefreshTokens refreshTokens;
     private final RefreshTokenProperties refreshProperties;
+    private final BillerMembershipRepository billerMemberships;
 
     AuthController(RegistrationService registration, LoginService login, AccessTokens accessTokens,
-            RefreshTokens refreshTokens, RefreshTokenProperties refreshProperties) {
+            RefreshTokens refreshTokens, RefreshTokenProperties refreshProperties,
+            BillerMembershipRepository billerMemberships) {
         this.registration = registration;
         this.login = login;
         this.accessTokens = accessTokens;
         this.refreshTokens = refreshTokens;
         this.refreshProperties = refreshProperties;
+        this.billerMemberships = billerMemberships;
     }
 
     record RegisterRequest(
@@ -93,7 +97,8 @@ class AuthController {
         // The caller's IP address, for the per-IP limit. Behind a proxy this needs the
         // forwarded-headers setting, added with the edge container.
         UserAccount user = login.authenticate(request.email(), request.password(), http.getRemoteAddr());
-        return tokens(user, refreshTokens.startFamily(user), client);
+        UUID billerId = billerIdFor(user);   // checked before any refresh token is created
+        return tokens(user, billerId, refreshTokens.startFamily(user), client);
     }
 
     /** POST /auth/refresh: swaps a refresh token for a new access token and a new refresh token. */
@@ -110,7 +115,7 @@ class AuthController {
         }
         try {
             RefreshTokens.Rotated rotated = refreshTokens.rotate(presented);
-            return tokens(rotated.user(), rotated.refreshToken(), client);
+            return tokens(rotated.user(), billerIdFor(rotated.user()), rotated.refreshToken(), client);
         } catch (ApiException rejected) {
             // Also delete the dead cookie, so the browser stops sending it.
             throw new ApiException(rejected.code(), rejected.getMessage(), rejected.violations(),
@@ -135,14 +140,27 @@ class AuthController {
                 .build();
     }
 
-    private ResponseEntity<TokenResponse> tokens(UserAccount user, String refreshToken, @Nullable String client) {
-        AccessTokens.Issued access = accessTokens.issue(user);
+    private ResponseEntity<TokenResponse> tokens(UserAccount user, @Nullable UUID billerId, String refreshToken,
+            @Nullable String client) {
+        AccessTokens.Issued access = accessTokens.issue(user, billerId);
         boolean apiClient = "api".equalsIgnoreCase(client);
         TokenResponse body = new TokenResponse(access.value(), "Bearer", access.expiresIn().toSeconds(),
                 apiClient ? refreshToken : null);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookie(refreshToken, refreshProperties.ttl()).toString())
                 .body(body);
+    }
+
+    /**
+     * FR-ID-5: a biller user's biller goes into the signed token. A biller user who is not
+     * linked to a biller is a setup mistake, so they are refused rather than given a token.
+     */
+    private @Nullable UUID billerIdFor(UserAccount user) {
+        if (user.role() != Role.BILLER_USER) {
+            return null;
+        }
+        return billerMemberships.billerIdOf(user.id()).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN,
+                "This biller account is not linked to a biller yet. Contact support."));
     }
 
     private ResponseCookie cookie(String value, Duration maxAge) {

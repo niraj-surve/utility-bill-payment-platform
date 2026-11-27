@@ -12,6 +12,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Map;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
@@ -26,7 +28,8 @@ import org.springframework.security.oauth2.jwt.MappedJwtClaimSetConverter;
 
 /**
  * Issues and checks access tokens (FR-ID-2): signed JWTs (EdDSA) valid for 15 minutes, with the
- * claims {@code sub} (user id), {@code role} and {@code jti} (unique token id). There is no
+ * claims {@code sub} (user id), {@code role}, {@code jti} (unique token id) and, for biller users
+ * only, {@code biller_id} (FR-ID-5: their biller comes from the signed token, never the request). There is no
  * server-side session: the signature alone proves the token came from us and was not changed.
  * <p>
  * Implements Spring Security's {@link JwtDecoder}, so the bearer-token filter calls
@@ -61,15 +64,22 @@ class AccessTokens implements JwtDecoder {
     }
 
     Issued issue(UserAccount user) {
+        return issue(user, null);
+    }
+
+    Issued issue(UserAccount user, @Nullable UUID billerId) {
         Instant now = clock.instant();
-        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+        JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder()
                 .issuer(issuer)
                 .subject(user.id().toString())
                 .claim("role", user.role().name())
                 .jwtID(Ids.newId().toString())
                 .issueTime(Date.from(now))
-                .expirationTime(Date.from(now.plus(ttl)))
-                .build();
+                .expirationTime(Date.from(now.plus(ttl)));
+        if (billerId != null) {
+            builder.claim("biller_id", billerId.toString());
+        }
+        JWTClaimsSet claims = builder.build();
         JWSHeader header = new JWSHeader.Builder(Ed25519Jws.ALGORITHM)
                 .type(JOSEObjectType.JWT)
                 .keyID(keys.keyId())
