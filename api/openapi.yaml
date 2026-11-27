@@ -20,6 +20,10 @@ tags:
     description: The billers a customer can pay.
   - name: Accounts and bills
     description: A customer's linked biller accounts and their bills.
+  - name: Payments
+    description: Paying a bill, following its status, history and receipts.
+  - name: Gateway
+    description: Razorpay webhook, and the local checkout simulator.
 
 paths:
   /auth/register:
@@ -285,6 +289,205 @@ paths:
               schema: { $ref: '#/components/schemas/Problem' }
         '503': { $ref: '#/components/responses/BillerUnavailable' }
 
+  /bills/{id}/quote:
+    get:
+      tags: [Payments]
+      operationId: getQuote
+      summary: What paying this bill will cost
+      description: >
+        CUSTOMER role only. Amount, the 1% fee (rounded half-up to the paisa) and the total. Also
+        checks every rule that would stop the payment, so the screen can explain it up front.
+      parameters:
+        - $ref: '#/components/parameters/BillId'
+      responses:
+        '200':
+          description: The quote.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quote' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /payments:
+    get:
+      tags: [Payments]
+      operationId: listPayments
+      summary: My payment history
+      description: CUSTOMER role only. Newest first, cursor-paged.
+      parameters:
+        - { name: state, in: query, required: false, schema: { $ref: '#/components/schemas/PaymentState' } }
+        - { name: from, in: query, required: false, schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date } }
+        - { name: biller_id, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: A page of payments.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Payment' }
+                  next_cursor: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Payments]
+      operationId: startPayment
+      summary: Start a payment for a bill
+      description: >
+        CUSTOMER role only. Needs an Idempotency-Key: the same key with the same body returns the
+        original payment (200, Idempotent-Replayed: true); with a different body it is refused.
+        The amount must equal the bill amount. No payment is created when the biller is unavailable.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StartPaymentRequest' }
+      responses:
+        '200':
+          description: A repeat of an earlier request; the original payment.
+          headers:
+            Idempotent-Replayed: { schema: { type: string, const: 'true' } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '201':
+          description: Payment started (INITIATED) with the checkout order.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/BillerUnavailable' }
+
+  /payments/{id}:
+    get:
+      tags: [Payments]
+      operationId: getPayment
+      summary: Payment status
+      description: CUSTOMER role only. Polled by the status screen until a final state.
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+      responses:
+        '200':
+          description: The payment with its timeline.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /payments/{id}/checkout-result:
+    post:
+      tags: [Payments]
+      operationId: reportCheckoutResult
+      summary: Report what the checkout said
+      description: The signature is verified, but only the webhook moves the payment; this just speeds up the screen.
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckoutResult' }
+      responses:
+        '202':
+          description: Recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /payments/{id}/receipt:
+    get:
+      tags: [Payments]
+      operationId: getReceipt
+      summary: Receipt
+      description: 200 once COMPLETED, else 409 RECEIPT_NOT_READY. Send Accept application/pdf for a printable PDF.
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+      responses:
+        '200':
+          description: The receipt.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+            application/pdf:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /webhooks/gateway/razorpay:
+    post:
+      tags: [Gateway]
+      operationId: razorpayWebhook
+      summary: Razorpay webhook (called by Razorpay)
+      description: >
+        Public; protected by X-Razorpay-Signature (HMAC-SHA256 of the raw body). Deduplicated by
+        X-Razorpay-Event-Id; answered as soon as stored and processed afterwards.
+      security: []
+      parameters:
+        - { name: X-Razorpay-Signature, in: header, required: true, schema: { type: string } }
+        - { name: X-Razorpay-Event-Id, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200':
+          description: Stored (or a duplicate).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [received, duplicate] }
+        '401':
+          description: "`INVALID_WEBHOOK_SIGNATURE`; nothing is stored."
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /dev/gateway/orders/{orderId}/pay:
+    post:
+      tags: [Gateway]
+      operationId: simulateCheckout
+      summary: Simulated checkout (local only)
+      description: >
+        Only when no Razorpay keys are configured (the checkout key id starts with sim_). Pays or
+        fails the caller's own order by sending a correctly signed webhook through the normal path.
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+        - { name: outcome, in: query, required: false, schema: { type: string, enum: [success, failure], default: success } }
+      responses:
+        '202':
+          description: The webhook was sent; returns what a real checkout would.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckoutResult' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 security:
   - bearerAuth: []
 
@@ -313,6 +516,16 @@ components:
       required: false
       description: Send `api` to receive the refresh token in the response body.
       schema: { type: string, enum: [web, api] }
+    BillId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PaymentId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     AccountId:
       name: id
       in: path
@@ -356,6 +569,23 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
     BillerUnavailable:
       description: "`BILLER_UNAVAILABLE`: the biller is down, too slow or its circuit breaker is open."
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: "`BILL_ALREADY_PAID`, `IDEMPOTENCY_KEY_REUSED` or `RECEIPT_NOT_READY`."
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unprocessable:
+      description: "`AMOUNT_OUT_OF_RANGE`, `AMOUNT_NOT_BILL_AMOUNT` or `BILL_NOT_PAYABLE`."
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    RateLimited:
+      description: "`RATE_LIMITED`: too many requests; see Retry-After."
+      headers:
+        Retry-After: { $ref: '#/components/headers/RetryAfter' }
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -479,6 +709,95 @@ components:
         payable: { type: boolean, description: False when the biller will not accept payment for this bill. }
         fetched_at: { type: string, format: date-time }
 
+    Quote:
+      type: object
+      required: [bill_id, amount, fee, total, currency]
+      properties:
+        bill_id: { type: string, format: uuid }
+        amount: { $ref: '#/components/schemas/Money' }
+        fee: { $ref: '#/components/schemas/Money' }
+        total: { $ref: '#/components/schemas/Money' }
+        currency: { type: string, const: INR }
+
+    Money:
+      type: string
+      pattern: '^\d+\.\d{2}$'
+      example: '1845.00'
+      description: Rupees as a decimal string with exactly two decimals; never a float.
+
+    PaymentState:
+      type: string
+      enum: [INITIATED, GATEWAY_PAID, BILLER_CONFIRMED, COMPLETED, BILLER_UNKNOWN, FAILED, REFUND_PENDING, REFUNDED, MANUAL_REVIEW]
+
+    StartPaymentRequest:
+      type: object
+      required: [bill_id, amount]
+      properties:
+        bill_id: { type: string, format: uuid }
+        amount: { type: string, example: '1845.00', description: Must equal the bill amount; at most two decimals. }
+        method: { type: string, description: Optional hint (upi, card, netbanking). }
+
+    Checkout:
+      type: object
+      required: [key_id, order_id, amount_paise]
+      properties:
+        key_id: { type: string, description: Razorpay key id; starts with sim_ for the local simulator. }
+        order_id: { type: string }
+        amount_paise: { type: integer, description: The total in paise (1863.45 is 186345). }
+
+    TimelineEntry:
+      type: object
+      required: [state, display_status, at]
+      properties:
+        state: { $ref: '#/components/schemas/PaymentState' }
+        display_status: { type: string }
+        at: { type: string, format: date-time }
+
+    Payment:
+      type: object
+      required: [id, state, display_status, amount, fee, total, currency, bill_id, biller_id, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        state: { $ref: '#/components/schemas/PaymentState' }
+        display_status: { type: string, example: Waiting for your payment }
+        amount: { $ref: '#/components/schemas/Money' }
+        fee: { $ref: '#/components/schemas/Money' }
+        total: { $ref: '#/components/schemas/Money' }
+        currency: { type: string, const: INR }
+        bill_id: { type: string, format: uuid }
+        biller_id: { type: string, format: uuid }
+        checkout: { $ref: '#/components/schemas/Checkout' }
+        receipt_url: { type: string, description: Present once COMPLETED. }
+        receipt_number: { type: string }
+        created_at: { type: string, format: date-time }
+        timeline:
+          type: array
+          items: { $ref: '#/components/schemas/TimelineEntry' }
+
+    CheckoutResult:
+      type: object
+      required: [razorpay_payment_id, razorpay_order_id, razorpay_signature]
+      properties:
+        razorpay_payment_id: { type: string }
+        razorpay_order_id: { type: string }
+        razorpay_signature: { type: string }
+
+    Receipt:
+      type: object
+      required: [receipt_number, payment_id, biller_name, consumer_number_masked, bill_ref, amount, fee, total, currency, biller_receipt, paid_at]
+      properties:
+        receipt_number: { type: string, example: BP-20261127-1A2B3C4D5E }
+        payment_id: { type: string, format: uuid }
+        biller_name: { type: string }
+        consumer_number_masked: { type: string }
+        bill_ref: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        fee: { $ref: '#/components/schemas/Money' }
+        total: { $ref: '#/components/schemas/Money' }
+        currency: { type: string, const: INR }
+        biller_receipt: { type: string }
+        paid_at: { type: string, format: date-time }
+
     Problem:
       type: object
       description: RFC 9457 problem details. Clients switch on `code`, never on the text.
@@ -495,7 +814,9 @@ components:
           description: >
             VALIDATION_FAILED, UNAUTHENTICATED, INVALID_CREDENTIALS, FORBIDDEN, NOT_FOUND,
             EMAIL_ALREADY_REGISTERED, ACCOUNT_LOCKED, ACCOUNT_ALREADY_LINKED, CONSUMER_NOT_FOUND,
-            BILLER_UNAVAILABLE, RATE_LIMITED, INTERNAL_ERROR, and more as
+            BILLER_UNAVAILABLE, BILL_ALREADY_PAID, BILL_NOT_PAYABLE, AMOUNT_OUT_OF_RANGE,
+            AMOUNT_NOT_BILL_AMOUNT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_REUSED, GATEWAY_UNAVAILABLE,
+            INVALID_WEBHOOK_SIGNATURE, RECEIPT_NOT_READY, RATE_LIMITED, INTERNAL_ERROR, and more as
             features are added.
         trace_id: { type: string, description: Quote this to support. }
         errors:
