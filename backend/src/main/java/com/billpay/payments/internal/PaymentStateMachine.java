@@ -71,7 +71,7 @@ class PaymentStateMachine {
             return null;   // someone else moved it between our read and our write
         }
         payments.insertHistory(paymentId, from, to, reason, actor, now);
-        events.publishEvent(new PaymentStateChanged(paymentId, from, to, now));
+        events.publishEvent(new PaymentStateChanged(paymentId, from, to, reason, actor, now));
         return Outcome.MOVED;
     }
 

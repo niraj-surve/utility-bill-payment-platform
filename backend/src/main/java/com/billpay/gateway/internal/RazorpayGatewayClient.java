@@ -53,6 +53,24 @@ class RazorpayGatewayClient implements GatewayClient {
         }
     }
 
+    /** POST /payments/{id}/refund in paise; the receipt carries our refund id for de-duplication. */
+    @Override
+    public GatewayRefund refund(String gatewayPaymentId, BigDecimal amount, String idempotencyKey) {
+        try {
+            String body = http.post().uri("/payments/{id}/refund", gatewayPaymentId)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("X-Refund-Idempotency", idempotencyKey)
+                    .body(Map.of("amount", GatewayClient.toPaise(amount), "speed", "normal",
+                            "receipt", idempotencyKey, "notes", Map.of("refund_id", idempotencyKey)))
+                    .retrieve()
+                    .body(String.class);
+            JsonNode refund = JSON.readTree(body);
+            return new GatewayRefund(refund.get("id").asString(), "processed".equals(refund.path("status").asString("")));
+        } catch (RuntimeException e) {
+            throw new GatewayUnavailableException("Razorpay refund could not be created", e);
+        }
+    }
+
     @Override
     public boolean verifyCheckoutSignature(String orderId, String gatewayPaymentId, String signature) {
         byte[] data = (orderId + "|" + gatewayPaymentId).getBytes(StandardCharsets.UTF_8);

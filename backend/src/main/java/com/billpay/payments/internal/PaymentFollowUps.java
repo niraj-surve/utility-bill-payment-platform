@@ -3,6 +3,7 @@ package com.billpay.payments.internal;
 import com.billpay.payments.PaymentState;
 import com.billpay.payments.PaymentStateChanged;
 import com.billpay.scheduler.Jobs;
+import com.billpay.shared.Ids;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
@@ -19,12 +20,17 @@ class PaymentFollowUps {
 
     static final String BILLER_PAY = "BILLER_PAY";
     static final String BILLER_STATUS_CHECK = "BILLER_STATUS_CHECK";
+    static final String REFUND_CREATE = "REFUND_CREATE";
 
     private final Jobs jobs;
+    private final RefundRepository refunds;
+    private final PaymentRepository payments;
     private final Clock clock;
 
-    PaymentFollowUps(Jobs jobs, Clock clock) {
+    PaymentFollowUps(Jobs jobs, RefundRepository refunds, PaymentRepository payments, Clock clock) {
         this.jobs = jobs;
+        this.refunds = refunds;
+        this.payments = payments;
         this.clock = clock;
     }
 
@@ -37,6 +43,14 @@ class PaymentFollowUps {
         } else if (change.to() == PaymentState.BILLER_UNKNOWN) {
             jobs.schedule(BILLER_STATUS_CHECK, "biller-status:" + change.paymentId(), payload,
                     clock.instant().plus(Duration.ofSeconds(30)), 20);
+        } else if (change.to() == PaymentState.REFUND_PENDING) {
+            // A refund an operator asked for may already exist (waiting for a second approval);
+            // otherwise this is an automatic refund for the full amount, sent right away.
+            PaymentRepository.Payment payment = payments.findById(change.paymentId()).orElseThrow();
+            refunds.insertIfAbsent(Ids.newId(), payment.id(), payment.total(), "REQUESTED", change.reason(), change.actor());
+            if ("REQUESTED".equals(refunds.findByPayment(payment.id()).orElseThrow().status())) {
+                jobs.schedule(REFUND_CREATE, "refund-create:" + payment.id(), payload, clock.instant(), 6);
+            }
         }
     }
 }

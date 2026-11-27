@@ -40,16 +40,21 @@ class WebhookService {
     private final GatewayClient gateway;
     private final GatewayEventRepository events;
     private final GatewayOrderRepository orders;
+    private final RefundRepository refunds;
+    private final RefundHandler refundHandler;
     private final PaymentStateMachine machine;
     private final TransactionTemplate transaction;
     private final ApplicationEventPublisher publisher;
     private final Clock clock;
 
     WebhookService(GatewayClient gateway, GatewayEventRepository events, GatewayOrderRepository orders,
-            PaymentStateMachine machine, TransactionTemplate transaction, ApplicationEventPublisher publisher, Clock clock) {
+            RefundRepository refunds, RefundHandler refundHandler, PaymentStateMachine machine,
+            TransactionTemplate transaction, ApplicationEventPublisher publisher, Clock clock) {
         this.gateway = gateway;
         this.events = events;
         this.orders = orders;
+        this.refunds = refunds;
+        this.refundHandler = refundHandler;
         this.machine = machine;
         this.transaction = transaction;
         this.publisher = publisher;
@@ -102,6 +107,9 @@ class WebhookService {
 
     private String apply(GatewayEventRepository.GatewayEvent event) {
         JsonNode root = JSON.readTree(event.payload());
+        if (event.type().startsWith("refund.")) {
+            return applyRefund(event.type(), root);
+        }
         String orderId = orderIdOf(root);
         if (orderId == null) {
             return "IGNORED_NO_ORDER";
@@ -136,6 +144,20 @@ class WebhookService {
                 yield machine.move(order.paymentId(), PaymentState.INITIATED, PaymentState.FAILED, reason, "WEBHOOK").name();
             }
             default -> "IGNORED_TYPE";   // e.g. payment.authorized: captured automatically, wait for capture
+        };
+    }
+
+    /** refund.processed settles the refund (transition 10); refund.failed sends it to an operator (11). */
+    private String applyRefund(String type, JsonNode root) {
+        String refundId = root.path("payload").path("refund").path("entity").path("id").asString(null);
+        RefundRepository.Refund refund = refundId == null ? null : refunds.findByRazorpayId(refundId).orElse(null);
+        if (refund == null) {
+            return "IGNORED_UNKNOWN_REFUND";
+        }
+        return switch (type) {
+            case "refund.processed" -> refundHandler.settle(refund, "Gateway webhook: refund processed", "WEBHOOK").name();
+            case "refund.failed" -> refundHandler.fail(refund, "Gateway webhook: refund failed").name();
+            default -> "IGNORED_TYPE";
         };
     }
 

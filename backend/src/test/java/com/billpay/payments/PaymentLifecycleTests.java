@@ -115,15 +115,20 @@ class PaymentLifecycleTests {
     }
 
     @Test
-    void aBillerRefusalHeadsForARefund() {
+    void aBillerRefusalIsRefundedInFull() {
         PaymentTestSupport.Customer c = customerWithBill(client, jdbc, billers, "1845.00");
         when(billers.pay(any(), eq(c.consumerNumber()), any(), any())).thenReturn(new BillerPayResult.Rejected("BILL_ALREADY_PAID"));
 
         String id = payAndConfirmAtGateway(c);
 
-        await().atMost(Duration.ofSeconds(10)).until(() -> "REFUND_PENDING".equals(stateOf(id)));
-        // Captured, then moved to refund clearing: the customer's money is on its way back.
-        assertThat(ledger.entriesFor(UUID.fromString(id))).extracting(e -> e.kind().name()).containsOnly("CAPTURE", "REFUND");
+        await().atMost(Duration.ofSeconds(10)).until(() -> "REFUNDED".equals(stateOf(id)));
+        // Captured, refund started, refund settled: the customer has all 1,863.45 back.
+        assertThat(ledger.entriesFor(UUID.fromString(id))).extracting(e -> e.kind().name())
+                .containsExactly("CAPTURE", "CAPTURE", "REFUND", "REFUND", "REFUND_SETTLED", "REFUND_SETTLED");
+        assertThat(jdbc.sql("SELECT status || ' ' || amount FROM payments.refund WHERE payment_id = CAST(:id AS uuid)")
+                .param("id", id).query(String.class).single()).isEqualTo("PROCESSED 1863.45");
+        client.get().uri("/api/v1/payments/" + id).header("Authorization", "Bearer " + c.token()).exchange()
+                .expectBody().jsonPath("$.display_status").isEqualTo("Refunded");
     }
 
     @Test
@@ -168,7 +173,7 @@ class PaymentLifecycleTests {
         // Jump to the last attempt: still not processed, so the customer gets a refund.
         jdbc.sql("UPDATE scheduler.job SET attempts = 5, run_at = now() WHERE dedupe_key = :k").param("k", "biller-pay:" + id).update();
 
-        await().atMost(Duration.ofSeconds(10)).until(() -> "REFUND_PENDING".equals(stateOf(id)));
+        await().atMost(Duration.ofSeconds(10)).until(() -> "REFUNDED".equals(stateOf(id)));
     }
 
     private String payAndConfirmAtGateway(PaymentTestSupport.Customer c) {

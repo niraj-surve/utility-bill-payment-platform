@@ -25,6 +25,12 @@ class SimulatedGatewayClient implements GatewayClient {
         return new GatewayOrder("order_sim_" + HexFormat.of().formatHex(random), KEY_ID, GatewayClient.toPaise(total));
     }
 
+    /** The simulator refunds at once. */
+    @Override
+    public GatewayRefund refund(String gatewayPaymentId, BigDecimal amount, String idempotencyKey) {
+        return new GatewayRefund("rfnd_sim_" + idempotencyKey.replace("-", "").substring(0, 14), true);
+    }
+
     @Override
     public boolean verifyCheckoutSignature(String orderId, String gatewayPaymentId, String signature) {
         return Hmac.matches((orderId + "|" + gatewayPaymentId).getBytes(StandardCharsets.UTF_8), SECRET, signature);

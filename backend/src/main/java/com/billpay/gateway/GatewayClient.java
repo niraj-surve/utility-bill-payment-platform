@@ -22,6 +22,18 @@ public interface GatewayClient {
      */
     GatewayOrder createOrder(UUID paymentId, BigDecimal total);
 
+    /** A refund as the gateway reports it. {@code processed} means the money is already on its way back. */
+    record GatewayRefund(String refundId, boolean processed) {
+    }
+
+    /**
+     * Refunds {@code amount} of a captured gateway payment. {@code idempotencyKey} is our refund id:
+     * sending the same refund again does not refund twice.
+     *
+     * @throws GatewayUnavailableException when the gateway cannot be reached or refuses
+     */
+    GatewayRefund refund(String gatewayPaymentId, BigDecimal amount, String idempotencyKey);
+
     /** Checks the signature the checkout returns: HMAC-SHA256 of "orderId|paymentId" with the key secret. */
     boolean verifyCheckoutSignature(String orderId, String gatewayPaymentId, String signature);
 
