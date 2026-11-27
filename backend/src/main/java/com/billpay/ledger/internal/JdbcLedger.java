@@ -77,6 +77,24 @@ class JdbcLedger implements Ledger {
     }
 
     @Override
+    public List<Movement> movements(Account account, java.time.Instant from, java.time.Instant to) {
+        return jdbc.sql("""
+                SELECT t.payment_id, t.kind, e.side, e.amount, e.created_at
+                FROM ledger.ledger_entry e
+                JOIN ledger.ledger_transaction t ON t.id = e.transaction_id
+                JOIN ledger.ledger_account a ON a.id = e.account_id
+                WHERE a.code = :account AND e.created_at >= :from AND e.created_at < :to
+                ORDER BY e.entry_no
+                """)
+                .param("account", account.name()).param("from", from.atOffset(java.time.ZoneOffset.UTC))
+                .param("to", to.atOffset(java.time.ZoneOffset.UTC))
+                .query((rs, n) -> new Movement(rs.getObject("payment_id", UUID.class), Kind.valueOf(rs.getString("kind")),
+                        Side.valueOf(rs.getString("side")), rs.getBigDecimal("amount"),
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant()))
+                .list();
+    }
+
+    @Override
     public List<UUID> unbalancedTransactions() {
         return jdbc.sql("""
                 SELECT transaction_id FROM ledger.ledger_entry

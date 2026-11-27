@@ -56,6 +56,12 @@ public interface Ledger {
 
     List<Entry> entriesFor(UUID paymentId);
 
+    record Movement(UUID paymentId, Kind kind, Side side, BigDecimal amount, Instant at) {
+    }
+
+    /** Every entry on one account in a time window, for settlement reports. */
+    List<Movement> movements(Account account, Instant from, Instant to);
+
     /** Ids of transactions whose entries do not balance (should always be empty: the database refuses them). */
     List<UUID> unbalancedTransactions();
 
