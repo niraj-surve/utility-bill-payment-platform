@@ -21,4 +21,22 @@ class BillersConfiguration {
         }
         return new ElectricityAdapter(connection);
     }
+
+    @Bean
+    WaterAdapter waterAdapter(BillerConnectionProperties properties) {
+        return new WaterAdapter(required(properties, WaterAdapter.CODE));
+    }
+
+    @Bean
+    BroadbandAdapter broadbandAdapter(BillerConnectionProperties properties) {
+        return new BroadbandAdapter(required(properties, BroadbandAdapter.CODE));
+    }
+
+    private static BillerConnectionProperties.Connection required(BillerConnectionProperties properties, String code) {
+        BillerConnectionProperties.Connection connection = properties.connections().get(code);
+        if (connection == null || connection.baseUrl() == null) {
+            throw new IllegalStateException("Set billpay.billers.connections." + code + ".base-url");
+        }
+        return connection;
+    }
 }

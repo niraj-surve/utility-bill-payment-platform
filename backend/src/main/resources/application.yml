@@ -58,6 +58,15 @@ billpay:
         base-url: ${MOCK_ELECTRICITY_URL:http://localhost:9090/electricity}
         api-key: ${MOCK_ELECTRICITY_API_KEY:local-electricity-key}
         read-timeout: 2s
+      "[MOCK_WATER]":
+        base-url: ${MOCK_WATER_URL:http://localhost:9090/water}
+        api-key: ${MOCK_WATER_API_KEY:local-water-key}
+        read-timeout: 3s                   # the water board answers in about 1.5 s
+      "[MOCK_BROADBAND]":
+        base-url: ${MOCK_BROADBAND_URL:http://localhost:9090/broadband}
+        api-key: ${MOCK_BROADBAND_API_KEY:local-broadband-key}
+        read-timeout: 2s
+        callback-secret: ${MOCK_BROADBAND_CALLBACK_SECRET:local-broadband-callback-secret}
     resilience:            # see BillerCallExecutor
       time-limit: 3s
       failure-rate-percent: 50

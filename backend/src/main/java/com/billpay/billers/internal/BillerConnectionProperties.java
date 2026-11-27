@@ -3,6 +3,7 @@ package com.billpay.billers.internal;
 import java.time.Duration;
 import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
@@ -15,7 +16,19 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties("billpay.billers")
 record BillerConnectionProperties(Map<String, Connection> connections, @DefaultValue Resilience resilience) {
 
-    record Connection(String baseUrl, String apiKey, @DefaultValue("2s") Duration readTimeout) {
+    /**
+     * @param callbackSecret for billers that report results later by callback (broadband): the
+     *                       HMAC secret their callbacks are signed with
+     */
+    record Connection(String baseUrl, String apiKey, @DefaultValue("2s") Duration readTimeout, String callbackSecret) {
+
+        @ConstructorBinding
+        Connection {
+        }
+
+        Connection(String baseUrl, String apiKey, Duration readTimeout) {
+            this(baseUrl, apiKey, readTimeout, null);
+        }
     }
 
     /**

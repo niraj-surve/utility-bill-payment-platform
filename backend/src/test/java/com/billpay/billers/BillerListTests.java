@@ -35,12 +35,15 @@ class BillerListTests {
                 .expectHeader().cacheControl(org.springframework.http.CacheControl
                         .maxAge(java.time.Duration.ofMinutes(5)).cachePrivate())
                 .expectBody()
-                .jsonPath("$.items.length()").isEqualTo(1)
-                .jsonPath("$.items[0].id").isEqualTo("019ac400-0000-7000-8000-000000000001")
-                .jsonPath("$.items[0].code").isEqualTo("MOCK_ELECTRICITY")
-                .jsonPath("$.items[0].name").isEqualTo("Mock Electricity Board")
-                .jsonPath("$.items[0].category").isEqualTo("ELECTRICITY")
-                .jsonPath("$.items[0].status").isEqualTo("ACTIVE");
+                .jsonPath("$.items.length()").isEqualTo(3)
+                // Sorted by name: Mock Broadband, Mock Electricity Board, Mock Water Board.
+                .jsonPath("$.items[1].id").isEqualTo("019ac400-0000-7000-8000-000000000001")
+                .jsonPath("$.items[1].code").isEqualTo("MOCK_ELECTRICITY")
+                .jsonPath("$.items[1].name").isEqualTo("Mock Electricity Board")
+                .jsonPath("$.items[1].category").isEqualTo("ELECTRICITY")
+                .jsonPath("$.items[1].status").isEqualTo("ACTIVE")
+                .jsonPath("$.items[0].code").isEqualTo("MOCK_BROADBAND")
+                .jsonPath("$.items[2].code").isEqualTo("MOCK_WATER");
     }
 
     @Test
@@ -49,7 +52,9 @@ class BillerListTests {
                 .header("Authorization", "Bearer " + TestUsers.customerToken(client))
                 .exchange()
                 .expectStatus().isOk()
-                .expectBody().jsonPath("$.items.length()").isEqualTo(0);
+                .expectBody()
+                .jsonPath("$.items.length()").isEqualTo(1)
+                .jsonPath("$.items[0].name").isEqualTo("Mock Water Board");
     }
 
     @Test

@@ -46,6 +46,11 @@ class JobRunner implements Jobs {
         return jobs.insert(type, dedupeKey, payload, runAt, maxAttempts);
     }
 
+    @Override
+    public boolean runNow(String dedupeKey) {
+        return jobs.runNow(dedupeKey, clock.instant());
+    }
+
     @Scheduled(fixedDelayString = "${billpay.jobs.poll-interval:PT1S}")
     void runDue() {
         if (!enabled) {

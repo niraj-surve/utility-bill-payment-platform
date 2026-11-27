@@ -41,6 +41,7 @@ class SecurityConfiguration {
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         // Razorpay calls this without a token; the HMAC signature protects it instead.
                         .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/gateway/razorpay").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/billers/*").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
                 // Read "Authorization: Bearer <token>" on every request and check it with AccessTokens.

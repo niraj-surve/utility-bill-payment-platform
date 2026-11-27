@@ -21,4 +21,7 @@ public interface Jobs {
      * @return true if a new job was created, false if one with this key already existed
      */
     boolean schedule(String type, String dedupeKey, Map<String, String> payload, Instant runAt, int maxAttempts);
+
+    /** Moves a waiting job forward to now (for example when a biller says "the result is ready"). */
+    boolean runNow(String dedupeKey);
 }

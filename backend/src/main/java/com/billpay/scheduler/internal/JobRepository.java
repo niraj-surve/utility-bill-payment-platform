@@ -63,6 +63,11 @@ class JobRepository {
                 .list();
     }
 
+    boolean runNow(String dedupeKey, Instant now) {
+        return jdbc.sql("UPDATE scheduler.job SET run_at = :now, updated_at = :now WHERE dedupe_key = :k AND status = 'PENDING'")
+                .param("k", dedupeKey).param("now", utc(now)).update() == 1;
+    }
+
     void markDone(UUID id, Instant now) {
         jdbc.sql("UPDATE scheduler.job SET status = 'DONE', lease_until = NULL, updated_at = :now WHERE id = :id")
                 .param("id", id).param("now", utc(now)).update();
