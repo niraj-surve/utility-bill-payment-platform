@@ -46,5 +46,7 @@ spring:
   config:
     activate:
       on-profile: worker
+  flyway:
+    enabled: false   # only the api container migrates the schema (Database Design: Migrations)
 server:
   port: 8081
