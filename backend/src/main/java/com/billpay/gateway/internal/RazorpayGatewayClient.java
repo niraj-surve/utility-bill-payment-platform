@@ -65,6 +65,11 @@ class RazorpayGatewayClient implements GatewayClient {
     }
 
     @Override
+    public String keyId() {
+        return properties.keyId();
+    }
+
+    @Override
     public boolean isSimulated() {
         return false;
     }

@@ -36,6 +36,11 @@ class SimulatedGatewayClient implements GatewayClient {
     }
 
     @Override
+    public String keyId() {
+        return KEY_ID;
+    }
+
+    @Override
     public boolean isSimulated() {
         return true;
     }

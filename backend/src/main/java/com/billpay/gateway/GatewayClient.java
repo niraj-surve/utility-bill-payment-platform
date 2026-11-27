@@ -28,6 +28,9 @@ public interface GatewayClient {
     /** Checks a webhook: HMAC-SHA256 of the raw body with the webhook secret, compared in constant time. */
     boolean verifyWebhook(byte[] rawBody, String signature);
 
+    /** The public key id the browser checkout needs (never the secret). */
+    String keyId();
+
     /** True when this is the local simulator, which enables the dev-only "pay this order" endpoint. */
     boolean isSimulated();
 
