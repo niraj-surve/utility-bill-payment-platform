@@ -1,0 +1,12 @@
+spring:
+  application:
+    name: mock-billers
+
+server:
+  port: 9090
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

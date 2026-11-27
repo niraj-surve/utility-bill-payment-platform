@@ -1,0 +1,37 @@
+# Shared settings for both run modes. Secrets never live here: they come from
+# environment variables or an uncommitted secrets file (see .env.example).
+spring:
+  application:
+    name: billpay
+  threads:
+    virtual:
+      enabled: true   # Java 25 virtual threads for requests and jobs (ADR-005)
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      probes:
+        enabled: true   # /actuator/health/liveness and /readiness for Docker
+
+---
+# `api` mode: REST API and the Razorpay webhook endpoint.
+spring:
+  config:
+    activate:
+      on-profile: api
+
+---
+# `worker` mode: outbox publisher, Kafka consumers and the job runner. No public HTTP API.
+spring:
+  config:
+    activate:
+      on-profile: worker
+server:
+  port: 8081

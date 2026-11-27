@@ -1,0 +1,30 @@
+# Build output
+target/
+dist/
+out/
+.angular/
+
+# Dependencies
+node_modules/
+
+# IDE and OS files
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Secrets and local configuration (never commit real values)
+.env
+infra/secrets/
+*.pem
+*.key
+application-local.yml
+
+# Claude Code local settings
+.claude/settings.local.json
