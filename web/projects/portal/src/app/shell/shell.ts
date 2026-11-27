@@ -15,6 +15,7 @@ import { UnreadCount } from '../notifications/unread-count';
       <nav aria-label="Main">
         <a routerLink="/accounts" routerLinkActive="active" ariaCurrentWhenActive="page">My accounts</a>
         <a routerLink="/payments" routerLinkActive="active" ariaCurrentWhenActive="page">My payments</a>
+        <a routerLink="/disputes" routerLinkActive="active" ariaCurrentWhenActive="page">Disputes</a>
         <a routerLink="/notifications" routerLinkActive="active" ariaCurrentWhenActive="page">
           Notifications
           @if (unread.count() > 0) { <span class="badge">{{ unread.count() }}<span class="visually-hidden"> unread</span></span> }

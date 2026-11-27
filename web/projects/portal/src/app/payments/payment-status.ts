@@ -33,6 +33,9 @@ import { STATUS_COPY } from './status-copy';
           @if (p.state === 'FAILED') {
             <a class="bp-button primary" [routerLink]="['/pay', p.bill_id]">Pay again</a>
           }
+          @if (p.state !== 'INITIATED') {
+            <p><a [routerLink]="['/disputes/new']" [queryParams]="{ payment: p.id }">Report a problem with this payment</a></p>
+          }
 
           <h2>Timeline</h2>
           <ol class="timeline">
