@@ -67,6 +67,24 @@ class PaymentBackOffice implements PaymentQueries, PaymentOperations {
     // ----- Queries -----
 
     @Override
+    public List<ReconciliationView> forReconciliation(java.time.LocalDate day) {
+        return jdbc.sql("""
+                SELECT p.id, p.biller_id, p.state, p.amount, p.amount + p.fee AS total, o.status AS order_status, o.amount_paise
+                FROM payments.payment p
+                LEFT JOIN LATERAL (SELECT status, amount_paise FROM payments.gateway_order g WHERE g.payment_id = p.id
+                                   ORDER BY created_at DESC LIMIT 1) o ON true
+                WHERE p.created_at >= :from AND p.created_at < :to
+                ORDER BY p.created_at
+                """)
+                .param("from", day.atStartOfDay(PaymentRules.INDIA).toOffsetDateTime())
+                .param("to", day.plusDays(1).atStartOfDay(PaymentRules.INDIA).toOffsetDateTime())
+                .query((rs, n) -> new ReconciliationView(rs.getObject("id", UUID.class), rs.getObject("biller_id", UUID.class),
+                        PaymentState.valueOf(rs.getString("state")), rs.getBigDecimal("amount"), rs.getBigDecimal("total"),
+                        rs.getString("order_status"), (Long) rs.getObject("amount_paise")))
+                .list();
+    }
+
+    @Override
     public List<Summary> search(Filter f) {
         return jdbc.sql("SELECT " + SUMMARY_COLUMNS + """
                  FROM payments.payment

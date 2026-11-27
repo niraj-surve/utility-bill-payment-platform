@@ -33,6 +33,14 @@ public interface PaymentQueries {
             List<GatewayEvent> gatewayEvents, Optional<Refund> refund, Optional<String> receiptNumber) {
     }
 
+    /** One payment as reconciliation compares it: our numbers and what the gateway recorded. */
+    record ReconciliationView(UUID id, UUID billerId, PaymentState state, BigDecimal amount, BigDecimal total,
+            String gatewayOrderStatus, Long gatewayAmountPaise) {
+    }
+
+    /** Payments created on this India date. */
+    List<ReconciliationView> forReconciliation(LocalDate day);
+
     List<Summary> search(Filter filter);
 
     Optional<Detail> detail(UUID paymentId);

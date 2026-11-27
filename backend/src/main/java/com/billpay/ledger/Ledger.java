@@ -56,6 +56,9 @@ public interface Ledger {
 
     List<Entry> entriesFor(UUID paymentId);
 
+    /** Ids of transactions whose entries do not balance (should always be empty: the database refuses them). */
+    List<UUID> unbalancedTransactions();
+
     /** Balance per account: debits minus credits. */
     Map<Account, BigDecimal> balances();
 }

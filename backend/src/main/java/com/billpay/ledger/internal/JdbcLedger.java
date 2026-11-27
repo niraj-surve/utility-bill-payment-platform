@@ -77,6 +77,14 @@ class JdbcLedger implements Ledger {
     }
 
     @Override
+    public List<UUID> unbalancedTransactions() {
+        return jdbc.sql("""
+                SELECT transaction_id FROM ledger.ledger_entry
+                GROUP BY transaction_id HAVING SUM(CASE side WHEN 'DEBIT' THEN amount ELSE -amount END) <> 0
+                """).query(UUID.class).list();
+    }
+
+    @Override
     public Map<Account, BigDecimal> balances() {
         Map<Account, BigDecimal> balances = new EnumMap<>(Account.class);
         for (Account account : Account.values()) {
