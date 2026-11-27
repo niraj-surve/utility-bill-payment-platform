@@ -1,0 +1,6 @@
+# The image installs its own (Linux) node_modules and builds its own dist.
+node_modules/
+dist/
+.angular/
+coverage/
+Dockerfile

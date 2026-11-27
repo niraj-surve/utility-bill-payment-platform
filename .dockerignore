@@ -1,0 +1,12 @@
+# Keep the Docker build context small and free of secrets.
+**/target/
+**/node_modules/
+web/dist/
+web/.angular/
+.git/
+.idea/
+.env
+.env.*
+infra/secrets/
+**/*.pem
+**/*.key
