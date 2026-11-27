@@ -22,16 +22,19 @@ class BillerAccountService {
     private final ConsumerNumbers consumerNumbers;
     private final TransactionTemplate transaction;
     private final BillFreshness freshness;
+    private final BillingEvents events;
     private final Clock clock;
 
     BillerAccountService(BillerAccountRepository accounts, BillRepository bills, BillerService billers,
-            ConsumerNumbers consumerNumbers, TransactionTemplate transaction, BillFreshness freshness, Clock clock) {
+            ConsumerNumbers consumerNumbers, TransactionTemplate transaction, BillFreshness freshness,
+            BillingEvents events, Clock clock) {
         this.accounts = accounts;
         this.bills = bills;
         this.billers = billers;
         this.consumerNumbers = consumerNumbers;
         this.transaction = transaction;
         this.freshness = freshness;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -61,7 +64,7 @@ class BillerAccountService {
         try {
             transaction.executeWithoutResult(status -> {
                 accounts.insert(id, userId, billerId, consumerNumbers.encrypt(number), hash, blankToNull(nickname));
-                bills.upsert(id, found.bill(), clock.instant());
+                events.billFetched(bills.upsert(id, found.bill(), clock.instant()));
             });
         } catch (DuplicateKeyException race) {
             throw alreadyLinked();   // linked twice at the same moment: the unique constraint decided

@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** FR-BF-1 to FR-BF-3: a linked account's bills, fresh from the biller at most every 5 minutes. */
 @Service
@@ -31,16 +32,21 @@ class BillService {
     private final ConsumerNumbers consumerNumbers;
     private final BillFreshness freshness;
     private final RateLimiter rateLimiter;
+    private final BillingEvents events;
+    private final TransactionTemplate transaction;
     private final Clock clock;
 
     BillService(BillerAccountRepository accounts, BillRepository bills, BillerService billers,
-            ConsumerNumbers consumerNumbers, BillFreshness freshness, RateLimiter rateLimiter, Clock clock) {
+            ConsumerNumbers consumerNumbers, BillFreshness freshness, RateLimiter rateLimiter, BillingEvents events,
+            TransactionTemplate transaction, Clock clock) {
         this.accounts = accounts;
         this.bills = bills;
         this.billers = billers;
         this.consumerNumbers = consumerNumbers;
         this.freshness = freshness;
         this.rateLimiter = rateLimiter;
+        this.events = events;
+        this.transaction = transaction;
         this.clock = clock;
     }
 
@@ -82,7 +88,7 @@ class BillService {
         String number = consumerNumbers.decrypt(account.consumerNumberEnc());
         BillFetchResult answer = billers.fetchBill(account.billerId(), number);
         if (answer instanceof BillFetchResult.Found found) {
-            bills.upsert(account.id(), found.bill(), clock.instant());
+            transaction.executeWithoutResult(status -> events.billFetched(bills.upsert(account.id(), found.bill(), clock.instant())));
             freshness.markFetched(account.id());
         }
         return answer;

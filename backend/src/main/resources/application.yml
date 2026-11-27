@@ -43,6 +43,9 @@ spring:
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     listener:
       ack-mode: record
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}          # Mailpit locally: open http://localhost:8025 to read the emails
   jackson:
     property-naming-strategy: SNAKE_CASE   # JSON fields are snake_case (API Specification: Format)
 
@@ -80,6 +83,9 @@ billpay:
       key-id: ${RAZORPAY_KEY_ID:}
       key-secret: ${RAZORPAY_KEY_SECRET:}
       webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+  notifications:
+    from: ${MAIL_FROM:BillPay <no-reply@billpay.local>}
+    portal-url: ${PORTAL_URL:http://localhost:4200}
   security:
     jwt:
       issuer: billpay
@@ -116,6 +122,9 @@ management:
     health:
       probes:
         enabled: true   # /actuator/health/liveness and /readiness for Docker
+  health:
+    mail:
+      enabled: false    # a mail outage must not mark the API unhealthy: emails are retried by jobs
 
 ---
 # `api` mode: REST API and the Razorpay webhook endpoint.

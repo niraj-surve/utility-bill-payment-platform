@@ -29,11 +29,11 @@ class BillRepository {
     }
 
     /**
-     * Saves a fetched bill. The same bill fetched again (same biller_account_id and bill_ref)
-     * updates the existing row instead of adding a duplicate: "upsert" with ON CONFLICT.
+     * Saves a fetched bill and returns its id. The same bill fetched again (same biller_account_id
+     * and bill_ref) updates the existing row instead of adding a duplicate: "upsert" with ON CONFLICT.
      */
-    void upsert(UUID billerAccountId, FetchedBill bill, Instant fetchedAt) {
-        jdbc.sql("""
+    UUID upsert(UUID billerAccountId, FetchedBill bill, Instant fetchedAt) {
+        return jdbc.sql("""
                 INSERT INTO billing.bill (id, biller_account_id, bill_ref, amount, bill_date, due_date,
                                           status, payable, raw_response, fetched_at)
                 VALUES (:id, :accountId, :billRef, :amount, :billDate, :dueDate,
@@ -42,6 +42,7 @@ class BillRepository {
                     amount = EXCLUDED.amount, bill_date = EXCLUDED.bill_date, due_date = EXCLUDED.due_date,
                     status = EXCLUDED.status, payable = EXCLUDED.payable, raw_response = EXCLUDED.raw_response,
                     fetched_at = EXCLUDED.fetched_at, updated_at = now(), version = billing.bill.version + 1
+                RETURNING id
                 """)
                 .param("id", Ids.newId())
                 .param("accountId", billerAccountId)
@@ -53,7 +54,8 @@ class BillRepository {
                 .param("payable", bill.payable())
                 .param("raw", bill.rawResponse())
                 .param("fetchedAt", fetchedAt.atOffset(ZoneOffset.UTC))
-                .update();
+                .query(UUID.class)
+                .single();
     }
 
     /** An account's bills, latest due date first. */

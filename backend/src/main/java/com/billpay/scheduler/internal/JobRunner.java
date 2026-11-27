@@ -1,7 +1,6 @@
 package com.billpay.scheduler.internal;
 
 import com.billpay.scheduler.JobHandler;
-import com.billpay.scheduler.Jobs;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,7 +22,7 @@ import org.springframework.stereotype.Service;
  * same instant); after max attempts a job is DEAD and listed for operators.
  */
 @Service
-class JobRunner implements Jobs {
+class JobRunner {
 
     private static final Logger log = LoggerFactory.getLogger(JobRunner.class);
     static final Duration LEASE = Duration.ofMinutes(2);
@@ -39,16 +38,6 @@ class JobRunner implements Jobs {
         this.handlers = handlers.stream().collect(Collectors.toMap(JobHandler::type, Function.identity()));
         this.clock = clock;
         this.enabled = enabled;
-    }
-
-    @Override
-    public boolean schedule(String type, String dedupeKey, Map<String, String> payload, Instant runAt, int maxAttempts) {
-        return jobs.insert(type, dedupeKey, payload, runAt, maxAttempts);
-    }
-
-    @Override
-    public boolean runNow(String dedupeKey) {
-        return jobs.runNow(dedupeKey, clock.instant());
     }
 
     @Scheduled(fixedDelayString = "${billpay.jobs.poll-interval:PT1S}")

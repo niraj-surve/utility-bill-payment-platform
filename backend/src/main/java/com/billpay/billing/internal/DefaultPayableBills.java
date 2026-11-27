@@ -12,10 +12,12 @@ class DefaultPayableBills implements PayableBills {
 
     private final JdbcClient jdbc;
     private final ConsumerNumbers consumerNumbers;
+    private final BillingEvents events;
 
-    DefaultPayableBills(JdbcClient jdbc, ConsumerNumbers consumerNumbers) {
+    DefaultPayableBills(JdbcClient jdbc, ConsumerNumbers consumerNumbers, BillingEvents events) {
         this.jdbc = jdbc;
         this.consumerNumbers = consumerNumbers;
+        this.events = events;
     }
 
     @Override
@@ -28,10 +30,12 @@ class DefaultPayableBills implements PayableBills {
         return find(billId);
     }
 
+    /** Runs inside the payment's completing transaction, so BillPaid commits with the payment. */
     @Override
     public void markPaid(UUID billId) {
         jdbc.sql("UPDATE billing.bill SET status = 'PAID', updated_at = now(), version = version + 1 WHERE id = :id")
                 .param("id", billId).update();
+        events.billPaid(billId);
     }
 
     private Optional<PayableBill> find(UUID billId) {
