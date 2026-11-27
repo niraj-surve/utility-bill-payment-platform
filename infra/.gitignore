@@ -1,0 +1,12 @@
+# Local environment files and secrets: never commit real values
+.env
+.env.*
+secrets/
+
+# Local Docker Compose overrides and data dumps
+docker-compose.override.yml
+*.dump
+*.sql.gz
+
+# OS files
+.DS_Store

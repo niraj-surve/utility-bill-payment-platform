@@ -1,0 +1,20 @@
+# Maven build output
+target/
+
+# Spring Boot generated help and local overrides
+HELP.md
+src/main/resources/application-local.yml
+
+# IDE files
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+.factorypath
+.vscode/
+bin/
+
+# Logs and OS files
+*.log
+.DS_Store
