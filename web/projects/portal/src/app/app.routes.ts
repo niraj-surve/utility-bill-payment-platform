@@ -19,6 +19,8 @@ export const routes: Routes = [
       { path: 'pay/:billId', title: 'Pay your bill · BillPay', loadComponent: () => import('./payments/pay-bill').then((m) => m.PayBill) },
       { path: 'payments', title: 'My payments · BillPay', loadComponent: () => import('./payments/payment-history').then((m) => m.PaymentHistory) },
       { path: 'payments/:id', title: 'Payment status · BillPay', loadComponent: () => import('./payments/payment-status').then((m) => m.PaymentStatus) },
+      { path: 'notifications', title: 'Notifications · BillPay', loadComponent: () => import('./notifications/inbox').then((m) => m.Inbox) },
+      { path: 'settings/reminders', title: 'Reminders · BillPay', loadComponent: () => import('./notifications/reminder-settings').then((m) => m.ReminderSettings) },
       { path: 'accounts/:id/bills', title: 'Bills · BillPay', loadComponent: () => import('./bills/account-bills').then((m) => m.AccountBills) },
     ],
   },

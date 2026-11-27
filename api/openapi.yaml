@@ -24,6 +24,8 @@ tags:
     description: Paying a bill, following its status, history and receipts.
   - name: Gateway
     description: Razorpay webhook, and the local checkout simulator.
+  - name: Notifications
+    description: The in-app inbox and reminder settings.
 
 paths:
   /auth/register:
@@ -488,6 +490,70 @@ paths:
               schema: { $ref: '#/components/schemas/CheckoutResult' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /notifications:
+    get:
+      tags: [Notifications]
+      operationId: listNotifications
+      summary: My in-app messages
+      description: CUSTOMER role only. Newest first, cursor-paged, with the number of unread messages.
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: A page of the inbox.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, unread_count]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Notification' }
+                  next_cursor: { type: [string, 'null'] }
+                  unread_count: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /notifications/{id}/read:
+    post:
+      tags: [Notifications]
+      operationId: markNotificationRead
+      summary: Mark a message as read
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Marked as read. }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /notification-preferences:
+    get:
+      tags: [Notifications]
+      operationId: getNotificationPreferences
+      summary: My reminder settings
+      responses:
+        '200':
+          description: The settings (defaults if never changed).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationPreferences' }
+    put:
+      tags: [Notifications]
+      operationId: putNotificationPreferences
+      summary: Change my reminder settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotificationPreferences' }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationPreferences' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+
 security:
   - bearerAuth: []
 
@@ -797,6 +863,26 @@ components:
         currency: { type: string, const: INR }
         biller_receipt: { type: string }
         paid_at: { type: string, format: date-time }
+
+    Notification:
+      type: object
+      required: [id, title, body, created_at, read]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, example: Your bill is paid }
+        body: { type: string }
+        link: { type: [string, 'null'], example: /payments/0192f4a2-1d0e-7a55-8c3b-7e91a2b4c600 }
+        created_at: { type: string, format: date-time }
+        read: { type: boolean }
+
+    NotificationPreferences:
+      type: object
+      required: [reminders_enabled, quiet_start, quiet_end, time_zone]
+      properties:
+        reminders_enabled: { type: boolean }
+        quiet_start: { type: string, example: '21:00', description: 24-hour time. }
+        quiet_end: { type: string, example: '08:00' }
+        time_zone: { type: string, example: Asia/Kolkata }
 
     Problem:
       type: object

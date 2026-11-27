@@ -10,6 +10,8 @@ export type { CheckoutResult } from './models/checkout-result';
 export type { LinkAccountRequest } from './models/link-account-request';
 export type { LoginRequest } from './models/login-request';
 export type { Money } from './models/money';
+export type { Notification } from './models/notification';
+export type { NotificationPreferences } from './models/notification-preferences';
 export type { Payment } from './models/payment';
 export type { PaymentState } from './models/payment-state';
 export type { Problem } from './models/problem';
