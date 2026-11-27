@@ -71,7 +71,18 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
         '423':
-          description: "`ACCOUNT_LOCKED`: the account is locked."
+          description: >
+            `ACCOUNT_LOCKED`: 5 failed sign-ins within 15 minutes lock the email for 15 minutes
+            (unregistered emails behave the same way). `Retry-After` gives the seconds to wait.
+          headers:
+            Retry-After: { $ref: '#/components/headers/RetryAfter' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '429':
+          description: "`RATE_LIMITED`: more than 20 sign-in attempts from one IP address within 15 minutes."
+          headers:
+            Retry-After: { $ref: '#/components/headers/RetryAfter' }
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -147,6 +158,11 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT (EdDSA, 15 minutes)
+
+  headers:
+    RetryAfter:
+      description: Seconds to wait before trying again.
+      schema: { type: integer, minimum: 1 }
 
   parameters:
     XClient:

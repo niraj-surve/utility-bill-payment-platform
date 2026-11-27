@@ -39,6 +39,12 @@ billpay:
       ttl: 7d
       cookie-name: billpay_refresh
       cookie-secure: true   # browsers still accept Secure cookies from http://localhost
+    login-protection:       # Security Design: Lockout and rate limits
+      max-failures-per-account: 5
+      failure-window: 15m
+      lock-duration: 15m
+      max-attempts-per-ip: 20
+      ip-window: 15m
 
 logging:
   pattern:

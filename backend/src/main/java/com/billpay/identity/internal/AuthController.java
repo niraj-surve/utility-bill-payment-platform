@@ -3,6 +3,7 @@ package com.billpay.identity.internal;
 import com.billpay.shared.ApiException;
 import com.billpay.shared.ErrorCode;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -87,8 +88,11 @@ class AuthController {
     /** POST /auth/login: an access token, plus a refresh token that starts a new token family. */
     @PostMapping("/login")
     ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest request,
-            @RequestHeader(name = CLIENT_HEADER, required = false) @Nullable String client) {
-        UserAccount user = login.authenticate(request.email(), request.password());
+            @RequestHeader(name = CLIENT_HEADER, required = false) @Nullable String client,
+            HttpServletRequest http) {
+        // The caller's IP address, for the per-IP limit. Behind a proxy this needs the
+        // forwarded-headers setting, added with the edge container.
+        UserAccount user = login.authenticate(request.email(), request.password(), http.getRemoteAddr());
         return tokens(user, refreshTokens.startFamily(user), client);
     }
 

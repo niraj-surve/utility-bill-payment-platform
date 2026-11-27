@@ -3,3 +3,6 @@ billpay:
   security:
     jwt:
       ephemeral-keys: true   # a fresh throwaway key pair per test run; no key files needed in CI
+    login-protection:
+      # The whole test suite signs in from 127.0.0.1; LoginProtectionTests checks the real limits.
+      max-attempts-per-ip: 100000
