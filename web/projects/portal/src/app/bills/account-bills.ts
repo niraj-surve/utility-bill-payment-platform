@@ -56,7 +56,7 @@ type BillsResponse = { items: Bill[]; biller_status: 'AVAILABLE' | 'UNAVAILABLE'
             @if (!bill.payable && bill.status !== 'PAID') {
               <p class="note">Your biller is not accepting online payment for this bill right now. Please contact them.</p>
             } @else if (bill.status !== 'PAID') {
-              <p class="note bp-hint">Online payment arrives in the next release.</p>
+              <a class="bp-button primary pay" [routerLink]="['/pay', bill.id]">Pay {{ bill.amount | money }}</a>
             }
             <p class="bp-hint fetched">Checked with your biller {{ bill.fetched_at | indianDate }}</p>
           </li>
@@ -72,6 +72,7 @@ type BillsResponse = { items: Bill[]; biller_status: 'AVAILABLE' | 'UNAVAILABLE'
     .amount { font-size: var(--bp-size-2xl); font-weight: 700; margin: var(--bp-space-3) 0 var(--bp-space-1); }
     .facts { display: flex; gap: var(--bp-space-4); flex-wrap: wrap; }
     .note { margin: var(--bp-space-3) 0 0; }
+    .pay { margin-top: var(--bp-space-3); }
     .fetched { margin: var(--bp-space-2) 0 0; font-size: var(--bp-size-xs); }
     details { margin-top: var(--bp-space-2); font-size: var(--bp-size-xs); color: var(--bp-text-muted); }
   `,

@@ -13,6 +13,7 @@ import { Session } from 'api-client';
       <a class="brand" routerLink="/accounts">BillPay</a>
       <nav aria-label="Main">
         <a routerLink="/accounts" routerLinkActive="active" ariaCurrentWhenActive="page">My accounts</a>
+        <a routerLink="/payments" routerLinkActive="active" ariaCurrentWhenActive="page">My payments</a>
       </nav>
       <button class="bp-button" type="button" (click)="signOut()">Sign out</button>
     </header>
