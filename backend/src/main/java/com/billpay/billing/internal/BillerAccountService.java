@@ -21,15 +21,17 @@ class BillerAccountService {
     private final BillerService billers;
     private final ConsumerNumbers consumerNumbers;
     private final TransactionTemplate transaction;
+    private final BillFreshness freshness;
     private final Clock clock;
 
     BillerAccountService(BillerAccountRepository accounts, BillRepository bills, BillerService billers,
-            ConsumerNumbers consumerNumbers, TransactionTemplate transaction, Clock clock) {
+            ConsumerNumbers consumerNumbers, TransactionTemplate transaction, BillFreshness freshness, Clock clock) {
         this.accounts = accounts;
         this.bills = bills;
         this.billers = billers;
         this.consumerNumbers = consumerNumbers;
         this.transaction = transaction;
+        this.freshness = freshness;
         this.clock = clock;
     }
 
@@ -64,6 +66,7 @@ class BillerAccountService {
         } catch (DuplicateKeyException race) {
             throw alreadyLinked();   // linked twice at the same moment: the unique constraint decided
         }
+        freshness.markFetched(id);   // the bill was fetched just now: no need to ask again for 5 minutes
         return accounts.findOwned(id, userId).orElseThrow();
     }
 

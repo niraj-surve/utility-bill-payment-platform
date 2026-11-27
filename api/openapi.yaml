@@ -18,6 +18,8 @@ tags:
     description: The signed-in customer's own profile.
   - name: Billers
     description: The billers a customer can pay.
+  - name: Accounts and bills
+    description: A customer's linked biller accounts and their bills.
 
 paths:
   /auth/register:
@@ -184,6 +186,105 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
 
+  /biller-accounts:
+    get:
+      tags: [Accounts and bills]
+      operationId: listBillerAccounts
+      summary: List my linked accounts
+      description: CUSTOMER role only. Consumer numbers are masked to their last four characters.
+      responses:
+        '200':
+          description: The caller's accounts, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/BillerAccount' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Accounts and bills]
+      operationId: linkBillerAccount
+      summary: Link an account
+      description: >
+        CUSTOMER role only. The biller is asked to confirm the consumer number first; the
+        account is saved only if it does, together with the current bill.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LinkAccountRequest' }
+      responses:
+        '201':
+          description: Linked.
+          headers:
+            Location: { schema: { type: string, example: /api/v1/biller-accounts/0192f4a1-7b3c-7c10-9a4e-5d2b6e8f1a33 } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BillerAccount' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: "`ACCOUNT_ALREADY_LINKED`: this consumer number is already linked for this biller."
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422':
+          description: "`CONSUMER_NOT_FOUND`: the biller does not recognise the consumer number."
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503': { $ref: '#/components/responses/BillerUnavailable' }
+
+  /biller-accounts/{id}/bills:
+    get:
+      tags: [Accounts and bills]
+      operationId: listBills
+      summary: Bills for an account
+      description: >
+        CUSTOMER role only. Fetched from the biller at most every 5 minutes; within that time the
+        saved bills are returned (`from_cache: true`). If the biller is unavailable, the saved
+        bills are still returned with `biller_status: UNAVAILABLE`.
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200': { $ref: '#/components/responses/Bills' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /biller-accounts/{id}/bills/refresh:
+    post:
+      tags: [Accounts and bills]
+      operationId: refreshBills
+      summary: Fetch the current bill from the biller now
+      description: CUSTOMER role only. Skips the 5-minute cache. At most 5 refreshes per account per minute.
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200': { $ref: '#/components/responses/Bills' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: "`CONSUMER_NOT_FOUND`: the biller no longer recognises the consumer number."
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '429':
+          description: "`RATE_LIMITED`: refreshed too often."
+          headers:
+            Retry-After: { $ref: '#/components/headers/RetryAfter' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503': { $ref: '#/components/responses/BillerUnavailable' }
+
 security:
   - bearerAuth: []
 
@@ -212,6 +313,11 @@ components:
       required: false
       description: Send `api` to receive the refresh token in the response body.
       schema: { type: string, enum: [web, api] }
+    AccountId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     RefreshCookie:
       name: billpay_refresh
       in: cookie
@@ -238,6 +344,37 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: "`FORBIDDEN`: the caller's role may not use this endpoint."
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: "`NOT_FOUND`: no such account, or it belongs to someone else (the same answer for both)."
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    BillerUnavailable:
+      description: "`BILLER_UNAVAILABLE`: the biller is down, too slow or its circuit breaker is open."
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Bills:
+      description: The account's bills, latest due date first.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [items, biller_status, from_cache]
+            properties:
+              items:
+                type: array
+                items: { $ref: '#/components/schemas/Bill' }
+              biller_status:
+                type: string
+                enum: [AVAILABLE, UNAVAILABLE]
+                description: UNAVAILABLE means the biller could not be asked; the bills shown are the saved ones.
+              from_cache: { type: boolean, description: True when served without asking the biller (fetched within 5 minutes). }
     MissingClientHeader:
       description: "`FORBIDDEN`: the X-Client header is missing."
       content:
@@ -310,6 +447,38 @@ components:
           enum: [ACTIVE, DISABLED]
           description: A DISABLED biller is shown but cannot be used.
 
+    LinkAccountRequest:
+      type: object
+      required: [biller_id, consumer_number]
+      properties:
+        biller_id: { type: string, format: uuid }
+        consumer_number: { type: string, pattern: '^[A-Za-z0-9 -]{4,30}$', example: '1000000001' }
+        nickname: { type: string, maxLength: 40, example: Home }
+
+    BillerAccount:
+      type: object
+      required: [id, biller_id, consumer_number_masked, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        biller_id: { type: string, format: uuid }
+        consumer_number_masked: { type: string, example: '••••0001' }
+        nickname: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+
+    Bill:
+      type: object
+      required: [id, bill_ref, amount, currency, due_date, status, payable, fetched_at]
+      properties:
+        id: { type: string, format: uuid }
+        bill_ref: { type: string, example: EB-202611-0001 }
+        amount: { type: string, pattern: '^\d+\.\d{2}$', example: '1845.00', description: Rupees as a decimal string. }
+        currency: { type: string, const: INR }
+        bill_date: { type: [string, 'null'], format: date }
+        due_date: { type: string, format: date }
+        status: { type: string, enum: [UNPAID, PAID, OVERDUE] }
+        payable: { type: boolean, description: False when the biller will not accept payment for this bill. }
+        fetched_at: { type: string, format: date-time }
+
     Problem:
       type: object
       description: RFC 9457 problem details. Clients switch on `code`, never on the text.
@@ -325,7 +494,8 @@ components:
           example: VALIDATION_FAILED
           description: >
             VALIDATION_FAILED, UNAUTHENTICATED, INVALID_CREDENTIALS, FORBIDDEN, NOT_FOUND,
-            EMAIL_ALREADY_REGISTERED, ACCOUNT_LOCKED, RATE_LIMITED, INTERNAL_ERROR, and more as
+            EMAIL_ALREADY_REGISTERED, ACCOUNT_LOCKED, ACCOUNT_ALREADY_LINKED, CONSUMER_NOT_FOUND,
+            BILLER_UNAVAILABLE, RATE_LIMITED, INTERNAL_ERROR, and more as
             features are added.
         trace_id: { type: string, description: Quote this to support. }
         errors:
