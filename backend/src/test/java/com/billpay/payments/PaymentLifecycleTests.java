@@ -44,6 +44,9 @@ class PaymentLifecycleTests {
     @MockitoBean
     BillerService billers;
 
+    @Autowired
+    com.billpay.ledger.Ledger ledger;
+
     @BeforeEach
     void billerUp() {
         when(billers.isAvailable(any())).thenReturn(true);
@@ -69,6 +72,14 @@ class PaymentLifecycleTests {
                 .query(String.class).single()).isEqualTo("PAID");
         assertThat(jdbc.sql("SELECT biller_receipt FROM payments.receipt WHERE payment_id = CAST(:id AS uuid)")
                 .param("id", id).query(String.class).single()).isEqualTo("ER-777");
+
+        // The books: captured, then split between the biller and the fee; nothing left in user funds.
+        var entries = ledger.entriesFor(UUID.fromString(id));
+        assertThat(entries).extracting(e -> e.kind() + " " + e.side() + " " + e.account() + " " + e.amount().toPlainString())
+                .containsExactly(
+                        "CAPTURE DEBIT GATEWAY_CLEARING 1863.45", "CAPTURE CREDIT USER_FUNDS 1863.45",
+                        "BILLER_PAY DEBIT USER_FUNDS 1845.00", "BILLER_PAY CREDIT BILLER_PAYABLE 1845.00",
+                        "FEE DEBIT USER_FUNDS 18.45", "FEE CREDIT PLATFORM_FEE 18.45");
 
         // The receipt: JSON by default, and a real PDF on request.
         when(billers.name(BILLER)).thenReturn("Mock Electricity Board");
@@ -111,6 +122,8 @@ class PaymentLifecycleTests {
         String id = payAndConfirmAtGateway(c);
 
         await().atMost(Duration.ofSeconds(10)).until(() -> "REFUND_PENDING".equals(stateOf(id)));
+        // Captured, then moved to refund clearing: the customer's money is on its way back.
+        assertThat(ledger.entriesFor(UUID.fromString(id))).extracting(e -> e.kind().name()).containsOnly("CAPTURE", "REFUND");
     }
 
     @Test
