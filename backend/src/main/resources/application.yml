@@ -46,6 +46,12 @@ billpay:
       minimum-calls: 5
       open-for: 30s
       max-concurrent-calls: 20
+  gateway:
+    razorpay:
+      # Test-mode keys only (rzp_test_...). Leave RAZORPAY_KEY_ID empty to use the local simulator.
+      key-id: ${RAZORPAY_KEY_ID:}
+      key-secret: ${RAZORPAY_KEY_SECRET:}
+      webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
   security:
     jwt:
       issuer: billpay
