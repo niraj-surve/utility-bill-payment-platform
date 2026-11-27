@@ -19,6 +19,15 @@ public enum ErrorCode {
     ACCOUNT_ALREADY_LINKED(HttpStatus.CONFLICT, "Account already linked"),
     CONSUMER_NOT_FOUND(HttpStatus.UNPROCESSABLE_CONTENT, "Consumer number not found"),
     BILLER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Biller temporarily unavailable"),
+    BILL_ALREADY_PAID(HttpStatus.CONFLICT, "Bill already paid"),
+    BILL_NOT_PAYABLE(HttpStatus.UNPROCESSABLE_CONTENT, "Bill not payable"),
+    AMOUNT_OUT_OF_RANGE(HttpStatus.UNPROCESSABLE_CONTENT, "Amount out of range"),
+    AMOUNT_NOT_BILL_AMOUNT(HttpStatus.UNPROCESSABLE_CONTENT, "Amount differs from the bill"),
+    IDEMPOTENCY_KEY_REQUIRED(HttpStatus.BAD_REQUEST, "Idempotency-Key required"),
+    IDEMPOTENCY_KEY_REUSED(HttpStatus.CONFLICT, "Idempotency-Key reused"),
+    GATEWAY_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Payment gateway temporarily unavailable"),
+    INVALID_WEBHOOK_SIGNATURE(HttpStatus.UNAUTHORIZED, "Invalid webhook signature"),
+    RECEIPT_NOT_READY(HttpStatus.CONFLICT, "Receipt not ready"),
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong");
 

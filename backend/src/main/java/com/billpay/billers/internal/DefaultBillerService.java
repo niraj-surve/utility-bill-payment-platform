@@ -38,4 +38,13 @@ class DefaultBillerService implements BillerService {
         }
         return executor.fetch(biller.code(), () -> adapter.fetchBill(consumerNumber));
     }
+
+    @Override
+    public boolean isAvailable(UUID billerId) {
+        return billers.findById(billerId)
+                .filter(biller -> biller.status() == BillerRepository.Biller.Status.ACTIVE)
+                .filter(biller -> adapters.containsKey(biller.code()))
+                .map(biller -> !"OPEN".equals(executor.breakerState(biller.code())))
+                .orElse(false);
+    }
 }
