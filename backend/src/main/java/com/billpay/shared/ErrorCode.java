@@ -16,6 +16,9 @@ public enum ErrorCode {
     NOT_FOUND(HttpStatus.NOT_FOUND, "Not found"),
     EMAIL_ALREADY_REGISTERED(HttpStatus.CONFLICT, "Email already registered"),
     ACCOUNT_LOCKED(HttpStatus.LOCKED, "Account locked"),
+    ACCOUNT_ALREADY_LINKED(HttpStatus.CONFLICT, "Account already linked"),
+    CONSUMER_NOT_FOUND(HttpStatus.UNPROCESSABLE_CONTENT, "Consumer number not found"),
+    BILLER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Biller temporarily unavailable"),
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong");
 
