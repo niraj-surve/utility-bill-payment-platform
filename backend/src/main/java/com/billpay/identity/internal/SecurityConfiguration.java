@@ -2,13 +2,18 @@ package com.billpay.identity.internal;
 
 import com.billpay.shared.ApiException;
 import com.billpay.shared.ErrorCode;
+import java.time.Clock;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
@@ -17,17 +22,25 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
  * as public. There are no server-side sessions; each request proves who it is with a token.
  */
 @Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(JwtProperties.class)
 class SecurityConfiguration {
 
     @Bean
-    SecurityFilterChain apiSecurity(HttpSecurity http,
+    SecurityFilterChain apiSecurity(HttpSecurity http, AccessTokens accessTokens,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors) throws Exception {
+        AuthenticationEntryPoint unauthenticated = (request, response, cause) -> errors.resolveException(
+                request, response, null, new ApiException(ErrorCode.UNAUTHENTICATED, "Sign in to continue."));
         http
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/v1/auth/register").permitAll()
+                        .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers("/api/v1/me").hasRole("CUSTOMER")
                         .anyRequest().authenticated())
+                // Read "Authorization: Bearer <token>" on every request and check it with AccessTokens.
+                .oauth2ResourceServer(oauth -> oauth
+                        .jwt(jwt -> jwt.decoder(accessTokens).jwtAuthenticationConverter(roleFromToken()))
+                        .authenticationEntryPoint(unauthenticated))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // CSRF attacks ride on cookies the browser sends automatically. The API is called
                 // with a bearer token instead, which a malicious site cannot attach.
@@ -37,9 +50,7 @@ class SecurityConfiguration {
                 // Send security errors through the shared error handler, so a 401 or 403 has the
                 // same problem format (code, trace_id) as every other error.
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint((request, response, cause) -> errors.resolveException(
-                                request, response, null,
-                                new ApiException(ErrorCode.UNAUTHENTICATED, "Sign in to continue.")))
+                        .authenticationEntryPoint(unauthenticated)
                         .accessDeniedHandler((request, response, cause) -> errors.resolveException(
                                 request, response, null,
                                 new ApiException(ErrorCode.FORBIDDEN, "Your role cannot do this."))));
@@ -54,5 +65,20 @@ class SecurityConfiguration {
     @Bean
     PasswordEncoder passwordEncoder() {
         return new Argon2PasswordEncoder(16, 32, 1, 19 * 1024, 2);
+    }
+
+    @Bean
+    AccessTokens accessTokens(JwtProperties properties, Clock clock) {
+        return new AccessTokens(JwtKeys.load(properties), properties.issuer(), properties.accessTokenTtl(), clock);
+    }
+
+    /** The token's "role" claim becomes Spring's ROLE_CUSTOMER (etc.), used by hasRole(...) above. */
+    private static JwtAuthenticationConverter roleFromToken() {
+        JwtGrantedAuthoritiesConverter roles = new JwtGrantedAuthoritiesConverter();
+        roles.setAuthoritiesClaimName("role");
+        roles.setAuthorityPrefix("ROLE_");
+        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(roles);
+        return converter;
     }
 }

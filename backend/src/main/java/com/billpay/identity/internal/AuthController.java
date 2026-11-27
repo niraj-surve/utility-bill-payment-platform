@@ -19,9 +19,13 @@ import org.springframework.web.bind.annotation.RestController;
 class AuthController {
 
     private final RegistrationService registration;
+    private final LoginService login;
+    private final AccessTokens accessTokens;
 
-    AuthController(RegistrationService registration) {
+    AuthController(RegistrationService registration, LoginService login, AccessTokens accessTokens) {
         this.registration = registration;
+        this.login = login;
+        this.accessTokens = accessTokens;
     }
 
     record RegisterRequest(
@@ -36,5 +40,19 @@ class AuthController {
     ResponseEntity<UserProfile> register(@Valid @RequestBody RegisterRequest request) {
         UserAccount user = registration.registerCustomer(request.email(), request.phone(), request.password());
         return ResponseEntity.created(URI.create("/api/v1/me")).body(UserProfile.of(user));
+    }
+
+    record LoginRequest(@NotBlank String email, @NotBlank String password) {
+    }
+
+    record TokenResponse(String accessToken, String tokenType, long expiresIn) {
+    }
+
+    /** POST /auth/login: a 15-minute access token, sent back as "Authorization: Bearer ...". */
+    @PostMapping("/login")
+    TokenResponse login(@Valid @RequestBody LoginRequest request) {
+        UserAccount user = login.authenticate(request.email(), request.password());
+        AccessTokens.Issued token = accessTokens.issue(user);
+        return new TokenResponse(token.value(), "Bearer", token.expiresIn().toSeconds());
     }
 }

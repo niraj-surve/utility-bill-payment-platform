@@ -22,6 +22,15 @@ spring:
   jackson:
     property-naming-strategy: SNAKE_CASE   # JSON fields are snake_case (API Specification: Format)
 
+billpay:
+  security:
+    jwt:
+      issuer: billpay
+      access-token-ttl: 15m
+      # Ed25519 key pair, kept outside Git. Paths come from .env locally (relative to the repo root).
+      private-key-file: ${JWT_PRIVATE_KEY_FILE:}
+      public-key-file: ${JWT_PUBLIC_KEY_FILE:}
+
 logging:
   pattern:
     correlation: "[%X{trace_id:-}] "   # every log line shows the request's trace id
