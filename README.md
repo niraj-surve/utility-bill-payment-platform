@@ -45,6 +45,7 @@ Calls go down the layers only; anything sideways or upward travels as an event. 
 
 ```bash
 cp .env.example .env                                         # then set local values
+infra/scripts/generate-jwt-keys.sh                           # token signing keys (once)
 docker compose -f infra/docker-compose.yml --env-file .env up -d   # start infrastructure
 ./mvnw verify                                                # build and test the back end
 cd web && npm ci && npm run build:all                        # build the Angular apps
@@ -60,4 +61,5 @@ cd web && npm run start:portal                                      # portal on 
 
 ## Status
 
-Phase 1 (Foundation) is in progress: project skeleton, CI and local infrastructure are in place.
+Phase 1 (Foundation) is in progress: project skeleton, CI and local infrastructure are in place,
+the database is versioned by Flyway, and customers can register, sign in, refresh tokens and sign out.
