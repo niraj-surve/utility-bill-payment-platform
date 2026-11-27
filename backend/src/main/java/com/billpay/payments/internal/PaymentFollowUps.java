@@ -49,7 +49,9 @@ class PaymentFollowUps {
             PaymentRepository.Payment payment = payments.findById(change.paymentId()).orElseThrow();
             refunds.insertIfAbsent(Ids.newId(), payment.id(), payment.total(), "REQUESTED", change.reason(), change.actor());
             if ("REQUESTED".equals(refunds.findByPayment(payment.id()).orElseThrow().status())) {
-                jobs.schedule(REFUND_CREATE, "refund-create:" + payment.id(), payload, clock.instant(), 6);
+                // One job per refund attempt: a refund reopened after failing gets a fresh job.
+                long attempt = payments.history(payment.id()).stream().filter(h -> h.toState() == PaymentState.REFUND_PENDING).count();
+                jobs.schedule(REFUND_CREATE, "refund-create:" + payment.id() + ":" + attempt, payload, clock.instant(), 6);
             }
         }
     }

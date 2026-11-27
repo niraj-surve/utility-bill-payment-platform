@@ -1,5 +1,6 @@
 package com.billpay.identity.internal;
 
+import com.billpay.audit.Audit;
 import com.billpay.shared.ApiException;
 import com.billpay.shared.ErrorCode;
 import com.billpay.shared.RateLimiter;
@@ -18,6 +19,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Guards sign-in against password guessing (Security Design T2), with counters in Redis:
@@ -37,11 +39,16 @@ class LoginProtection {
     private final RateLimiter rateLimiter;
     private final StringRedisTemplate redis;
     private final LoginProtectionProperties properties;
+    private final Audit audit;
+    private final TransactionTemplate transaction;
 
-    LoginProtection(RateLimiter rateLimiter, StringRedisTemplate redis, LoginProtectionProperties properties) {
+    LoginProtection(RateLimiter rateLimiter, StringRedisTemplate redis, LoginProtectionProperties properties,
+            Audit audit, TransactionTemplate transaction) {
         this.rateLimiter = rateLimiter;
         this.redis = redis;
         this.properties = properties;
+        this.audit = audit;
+        this.transaction = transaction;
     }
 
     /** Step 1, before anything else: one IP address may not try too often. */
@@ -75,8 +82,10 @@ class LoginProtection {
                 log.warn("Could not store account lock: {}", redisDown.getMessage());
                 return;
             }
-            // Recorded in the audit log once the audit module exists (Security Design: Lockout).
+            // Security Design: locks are audited (the email's fingerprint, never the email itself).
             log.warn("Account {} locked for {} after {} failed sign-ins", id, properties.lockDuration(), failures.count());
+            transaction.executeWithoutResult(status -> audit.record(Audit.Actor.system("LOGIN_PROTECTION"), "ACCOUNT_LOCKED",
+                    "LOGIN", id, Map.of("failures", failures.count(), "locked_for", properties.lockDuration().toString())));
             throw locked(properties.lockDuration());
         }
     }

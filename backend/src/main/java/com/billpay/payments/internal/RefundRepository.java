@@ -55,6 +55,13 @@ class RefundRepository {
         jdbc.sql("UPDATE payments.refund SET status = :s, updated_at = now() WHERE id = :id").param("id", id).param("s", status).update();
     }
 
+    /** A failed refund tried again by a supervisor: new requester, reason and status. */
+    void reopen(UUID id, String status, String reason, String requestedBy) {
+        jdbc.sql("UPDATE payments.refund SET status = :s, reason = :r, requested_by = :by, updated_at = now() WHERE id = :id")
+                .param("id", id).param("s", status).param("r", reason).param("by", requestedBy).update();
+        jdbc.sql("DELETE FROM payments.refund_approval WHERE refund_id = :id").param("id", id).update();
+    }
+
     void recordApproval(UUID refundId, String approverId, String decision, String reason) {
         jdbc.sql("""
                 INSERT INTO payments.refund_approval (id, refund_id, approver_id, decision, reason)

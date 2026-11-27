@@ -68,7 +68,7 @@ class RefundTests {
 
         // Jump to the last attempt.
         jdbc.sql("UPDATE scheduler.job SET attempts = 5, run_at = now() WHERE dedupe_key = :k AND status = 'PENDING'")
-                .param("k", "refund-create:" + payment).update();
+                .param("k", "refund-create:" + payment + ":1").update();
 
         await().atMost(Duration.ofSeconds(10)).until(() -> "MANUAL_REVIEW".equals(state(payment)));
         assertThat(refundStatus(payment)).isEqualTo("FAILED");
@@ -129,7 +129,7 @@ class RefundTests {
     }
 
     private int jobAttempts(UUID payment) {
-        return jdbc.sql("SELECT attempts FROM scheduler.job WHERE dedupe_key = :k").param("k", "refund-create:" + payment)
+        return jdbc.sql("SELECT attempts FROM scheduler.job WHERE dedupe_key = :k").param("k", "refund-create:" + payment + ":1")
                 .query(Integer.class).optional().orElse(0);
     }
 }

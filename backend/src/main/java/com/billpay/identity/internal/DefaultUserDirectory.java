@@ -19,4 +19,9 @@ class DefaultUserDirectory implements UserDirectory {
         return users.findById(userId)
                 .map(u -> new Contact(u.email(), u.locale(), u.status() == UserAccount.Status.ACTIVE));
     }
+
+    @Override
+    public Optional<UUID> findIdByEmail(String email) {
+        return users.findByEmail(email).map(UserAccount::id);
+    }
 }

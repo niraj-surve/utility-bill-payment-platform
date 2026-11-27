@@ -28,6 +28,10 @@ public enum ErrorCode {
     GATEWAY_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Payment gateway temporarily unavailable"),
     INVALID_WEBHOOK_SIGNATURE(HttpStatus.UNAUTHORIZED, "Invalid webhook signature"),
     RECEIPT_NOT_READY(HttpStatus.CONFLICT, "Receipt not ready"),
+    PAYMENT_NOT_REFUNDABLE(HttpStatus.CONFLICT, "Payment cannot be refunded"),
+    SECOND_APPROVER_REQUIRED(HttpStatus.CONFLICT, "Second approver required"),
+    SAME_APPROVER(HttpStatus.FORBIDDEN, "Approver must be another person"),
+    STATE_CONFLICT(HttpStatus.CONFLICT, "Not possible in the current state"),
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong");
 

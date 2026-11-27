@@ -13,4 +13,7 @@ public interface UserDirectory {
     }
 
     Optional<Contact> contact(UUID userId);
+
+    /** For operators searching by a customer's email. */
+    Optional<UUID> findIdByEmail(String email);
 }

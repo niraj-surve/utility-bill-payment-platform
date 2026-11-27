@@ -1,5 +1,6 @@
 package com.billpay.payments.internal;
 
+import com.billpay.audit.Audit;
 import com.billpay.billers.BillerService;
 import com.billpay.billing.PayableBills;
 import com.billpay.gateway.GatewayClient;
@@ -43,11 +44,12 @@ class PaymentService {
     private final PaymentStateMachine machine;
     private final RateLimiter rateLimiter;
     private final TransactionTemplate transaction;
+    private final Audit audit;
     private final Clock clock;
 
     PaymentService(PaymentRepository payments, GatewayOrderRepository orders, PayableBills bills, BillerService billers,
             GatewayClient gateway, PaymentRules rules, PaymentStateMachine machine, RateLimiter rateLimiter,
-            TransactionTemplate transaction, Clock clock) {
+            TransactionTemplate transaction, Audit audit, Clock clock) {
         this.payments = payments;
         this.orders = orders;
         this.bills = bills;
@@ -57,6 +59,7 @@ class PaymentService {
         this.machine = machine;
         this.rateLimiter = rateLimiter;
         this.transaction = transaction;
+        this.audit = audit;
         this.clock = clock;
     }
 
@@ -104,6 +107,9 @@ class PaymentService {
             transaction.executeWithoutResult(status -> {
                 payments.insert(payment);
                 payments.insertHistory(paymentId, null, PaymentState.INITIATED, "Payment started", userId.toString(), now);
+                audit.record(new Audit.Actor(userId.toString(), "CUSTOMER", null), "PAYMENT_STARTED", "PAYMENT",
+                        paymentId.toString(), Map.of("after", "INITIATED", "bill_id", billId.toString(),
+                                "amount", quote.amount().toPlainString(), "fee", quote.fee().toPlainString()));
             });
         } catch (DuplicateKeyException race) {
             // Either the same key arrived twice at once, or another payment for this bill won the race.
