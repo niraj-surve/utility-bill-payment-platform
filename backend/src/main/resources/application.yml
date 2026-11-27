@@ -28,6 +28,11 @@ spring:
     property-naming-strategy: SNAKE_CASE   # JSON fields are snake_case (API Specification: Format)
 
 billpay:
+  crypto:
+    # Field encryption (ADR-015): 32-byte keys in secret files, outside Git.
+    data-key-id: ${DATA_KEY_ID:k1}
+    data-key-file: ${DATA_KEY_FILE:}
+    blind-index-key-file: ${BLIND_INDEX_KEY_FILE:}
   security:
     jwt:
       issuer: billpay

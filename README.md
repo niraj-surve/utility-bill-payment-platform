@@ -46,6 +46,7 @@ Calls go down the layers only; anything sideways or upward travels as an event. 
 ```bash
 cp .env.example .env                                         # then set local values
 infra/scripts/generate-jwt-keys.sh                           # token signing keys (once)
+infra/scripts/generate-data-keys.sh                          # field encryption keys (once)
 docker compose -f infra/docker-compose.yml --env-file .env up -d   # start infrastructure
 ./mvnw verify                                                # build and test the back end
 cd web && npm ci && npm run build:all                        # build the Angular apps

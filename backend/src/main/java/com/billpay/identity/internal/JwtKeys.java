@@ -1,5 +1,6 @@
 package com.billpay.identity.internal;
 
+import com.billpay.shared.SecretFiles;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -31,9 +32,9 @@ record JwtKeys(PrivateKey privateKey, PublicKey publicKey, String keyId) {
     private static final Logger log = LoggerFactory.getLogger(JwtKeys.class);
 
     static JwtKeys load(JwtProperties properties) {
-        if (isSet(properties.privateKeyFile()) && isSet(properties.publicKeyFile())) {
-            PrivateKey privateKey = readPrivateKey(resolve(properties.privateKeyFile()));
-            PublicKey publicKey = readPublicKey(resolve(properties.publicKeyFile()));
+        if (SecretFiles.isSet(properties.privateKeyFile()) && SecretFiles.isSet(properties.publicKeyFile())) {
+            PrivateKey privateKey = readPrivateKey(SecretFiles.resolve(properties.privateKeyFile()));
+            PublicKey publicKey = readPublicKey(SecretFiles.resolve(properties.publicKeyFile()));
             return checked(privateKey, publicKey);
         }
         if (properties.ephemeralKeys()) {
@@ -79,23 +80,6 @@ record JwtKeys(PrivateKey privateKey, PublicKey publicKey, String keyId) {
         }
     }
 
-    /**
-     * A relative path is tried from the current folder, then from its parent. The app starts from
-     * the repo root or from backend/ (IntelliJ, mvn -pl backend), and paths in .env are relative
-     * to the repo root.
-     */
-    private static Path resolve(String file) {
-        Path path = Path.of(file);
-        if (path.isAbsolute() || Files.exists(path)) {
-            return path;
-        }
-        Path fromParent = Path.of("..").resolve(path).normalize();
-        if (Files.exists(fromParent)) {
-            return fromParent;
-        }
-        throw new IllegalStateException("JWT key file not found: " + file);
-    }
-
     private static PrivateKey readPrivateKey(Path file) {
         try {
             return KeyFactory.getInstance("Ed25519").generatePrivate(new PKCS8EncodedKeySpec(pemBytes(file)));
@@ -121,9 +105,5 @@ record JwtKeys(PrivateKey privateKey, PublicKey publicKey, String keyId) {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-    }
-
-    private static boolean isSet(String value) {
-        return value != null && !value.isBlank();
     }
 }

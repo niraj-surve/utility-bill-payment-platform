@@ -1,5 +1,7 @@
 # Test-only overrides. Files in classpath:/config/ take precedence over the main application.yml.
 billpay:
+  crypto:
+    ephemeral-keys: true     # throwaway encryption keys per test run
   security:
     jwt:
       ephemeral-keys: true   # a fresh throwaway key pair per test run; no key files needed in CI
