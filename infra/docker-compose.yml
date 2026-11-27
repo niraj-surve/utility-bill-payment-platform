@@ -1,6 +1,9 @@
-# Local infrastructure for development. Start it with:
-#   docker compose -f infra/docker-compose.yml --env-file .env up -d
-# The api, worker, mock-billers and web services are added here as they are built.
+# Local stack. Run from the repo root.
+#   Infrastructure only (run the back end yourself, e.g. in IntelliJ):
+#     docker compose -f infra/docker-compose.yml --env-file .env up -d
+#   Everything in containers (api, worker, mock billers, portal, console):
+#     docker compose -f infra/docker-compose.yml --env-file .env --profile apps up -d --build
+#   Portal http://localhost:4200 · Console http://localhost:4201 · Mailpit http://localhost:8025
 name: billpay
 
 services:
@@ -35,8 +38,11 @@ services:
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      # Two doors: containers use kafka:29092, programs on your machine use localhost:9092.
+      KAFKA_LISTENERS: INTERNAL://:29092,PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,PLAINTEXT://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
@@ -52,6 +58,84 @@ services:
     ports:
       - "1025:1025"
       - "8025:8025"
+
+  # ---- Application services (profile "apps") ----
+
+  api:
+    profiles: [apps]
+    build: { context: .., dockerfile: backend/Dockerfile }
+    image: billpay-backend
+    environment: &backend-env
+      SPRING_PROFILES_ACTIVE: api
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-billpay}
+      POSTGRES_USER: ${POSTGRES_USER:-billpay}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_HOST: redis
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SMTP_HOST: mailpit
+      JWT_PRIVATE_KEY_FILE: /run/secrets/billpay/jwt-private.pem
+      JWT_PUBLIC_KEY_FILE: /run/secrets/billpay/jwt-public.pem
+      DATA_KEY_ID: ${DATA_KEY_ID:-k1}
+      DATA_KEY_FILE: /run/secrets/billpay/data-key
+      BLIND_INDEX_KEY_FILE: /run/secrets/billpay/blind-index-key
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      MOCK_ELECTRICITY_URL: http://mock-billers:9090/electricity
+      MOCK_WATER_URL: http://mock-billers:9090/water
+      MOCK_BROADBAND_URL: http://mock-billers:9090/broadband
+      PORTAL_URL: http://localhost:4200
+      SERVER_FORWARD_HEADERS_STRATEGY: native   # trust nginx's X-Forwarded-For for per-IP limits
+    volumes:
+      - ./secrets:/run/secrets/billpay:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8080 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      timeout: 3s
+      retries: 18
+      start_period: 20s
+
+  worker:
+    profiles: [apps]
+    image: billpay-backend   # same image, other mode (ADR-006)
+    environment:
+      <<: *backend-env
+      SPRING_PROFILES_ACTIVE: worker
+    volumes:
+      - ./secrets:/run/secrets/billpay:ro
+    depends_on:
+      api: { condition: service_healthy }   # the api runs the migrations first
+
+  mock-billers:
+    profiles: [apps]
+    build: { context: .., dockerfile: mock-billers/Dockerfile }
+    image: billpay-mock-billers
+    environment:
+      SPRING_PROFILES_ACTIVE: demo
+      MOCK_BROADBAND_CALLBACK_URL: http://api:8080/api/v1/webhooks/billers/broadband
+    ports:
+      - "9090:9090"
+
+  portal:
+    profiles: [apps]
+    build: { context: ../web, args: { APP: portal } }
+    image: billpay-portal
+    ports:
+      - "4200:80"
+    depends_on: [api]
+
+  console:
+    profiles: [apps]
+    build: { context: ../web, args: { APP: console } }
+    image: billpay-console
+    ports:
+      - "4201:80"
+    depends_on: [api]
 
 volumes:
   postgres-data:
