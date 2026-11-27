@@ -9,7 +9,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-/** Every error, even one raised by the framework, uses the same problem format. */
+/** Every error, whether raised by our code, Spring MVC or Spring Security, uses the same problem format. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
 @Import(TestcontainersConfiguration.class)
@@ -19,15 +19,35 @@ class ErrorFormatTests {
     RestTestClient client;
 
     @Test
-    void unknownPathIsAProblemWithCodeAndTraceId() {
+    void requestWithoutATokenIsAProblemWithCodeAndTraceId() {
+        // Unknown and protected paths look the same to an anonymous caller: 401, not 404.
         client.get().uri("/api/v1/does-not-exist").exchange()
-                .expectStatus().isNotFound()
+                .expectStatus().isUnauthorized()
                 .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
                 .expectHeader().exists("X-Trace-Id")
                 .expectBody()
-                .jsonPath("$.status").isEqualTo(404)
-                .jsonPath("$.code").isEqualTo("NOT_FOUND")
-                .jsonPath("$.type").isEqualTo("urn:billpay:problem:not-found")
+                .jsonPath("$.status").isEqualTo(401)
+                .jsonPath("$.code").isEqualTo("UNAUTHENTICATED")
+                .jsonPath("$.type").isEqualTo("urn:billpay:problem:unauthenticated")
                 .jsonPath("$.trace_id").isNotEmpty();
+    }
+
+    @Test
+    void frameworkErrorsGetTheSameFormat() {
+        client.get().uri("/api/v1/auth/register").exchange()   // register only accepts POST
+                .expectStatus().isEqualTo(405)
+                .expectBody()
+                .jsonPath("$.code").isEqualTo("METHOD_NOT_ALLOWED")
+                .jsonPath("$.trace_id").isNotEmpty();
+    }
+
+    @Test
+    void malformedJsonIsAValidationError() {
+        client.post().uri("/api/v1/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{not json")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED");
     }
 }
