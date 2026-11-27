@@ -10,7 +10,8 @@
     "start:portal": "ng serve portal",
     "start:console": "ng serve console",
     "build:all": "ng build ui && ng build api-client && ng build portal && ng build console",
-    "generate:api": "ng-openapi-gen -c tools/ng-openapi-gen.json"
+    "generate:api": "ng-openapi-gen -c tools/ng-openapi-gen.json",
+    "test:all": "ng test ui --watch=false && ng test portal --watch=false"
   },
   "private": true,
   "packageManager": "npm@11.13.0",

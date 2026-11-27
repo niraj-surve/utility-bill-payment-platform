@@ -1,0 +1,44 @@
+// BillPay design tokens (UI/UX Design: Style guide). Both apps use these CSS variables, so a
+// colour or spacing change is made once. Light theme first; a dark theme can redefine the same names.
+:root {
+  // Colour roles: primary for actions and links, neutral surfaces, four status colours.
+  --bp-primary: #1d4ed8;
+  --bp-primary-hover: #1e40af;
+  --bp-on-primary: #ffffff;
+  --bp-text: #111827;
+  --bp-text-muted: #4b5563;
+  --bp-surface: #ffffff;
+  --bp-background: #f6f7f9;
+  --bp-border: #d1d5db;
+  --bp-success: #166534;
+  --bp-success-bg: #dcfce7;
+  --bp-warning: #92400e;
+  --bp-warning-bg: #fef3c7;
+  --bp-error: #b91c1c;
+  --bp-error-bg: #fee2e2;
+  --bp-info: #1e40af;
+  --bp-info-bg: #dbeafe;
+  --bp-focus: #2563eb;
+
+  // Type: system sans-serif; sizes 12, 14 (body), 16, 20, 24, 32.
+  --bp-font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+  --bp-size-xs: 0.75rem;
+  --bp-size-sm: 0.875rem;
+  --bp-size-md: 1rem;
+  --bp-size-lg: 1.25rem;
+  --bp-size-xl: 1.5rem;
+  --bp-size-2xl: 2rem;
+
+  // Spacing: 4 px base unit; steps 4, 8, 12, 16, 24, 32, 48.
+  --bp-space-1: 4px;
+  --bp-space-2: 8px;
+  --bp-space-3: 12px;
+  --bp-space-4: 16px;
+  --bp-space-5: 24px;
+  --bp-space-6: 32px;
+  --bp-space-7: 48px;
+
+  // Shape: 8 px radius on cards and inputs, 1 px borders, no shadows except dialogs.
+  --bp-radius: 8px;
+  --bp-touch-target: 44px;
+}

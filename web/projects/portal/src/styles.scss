@@ -1,1 +1,3 @@
-/* You can add global styles to this file, and also import other style files */
+// Shared design tokens and base styles from the ui library (UI/UX Design: Style guide).
+@use 'tokens';
+@use 'base';

@@ -31,7 +31,12 @@
             ],
             "styles": [
               "projects/portal/src/styles.scss"
-            ]
+            ],
+            "stylePreprocessorOptions": {
+              "includePaths": [
+                "projects/ui/src/styles"
+              ]
+            }
           },
           "configurations": {
             "production": {
@@ -99,7 +104,12 @@
             ],
             "styles": [
               "projects/console/src/styles.scss"
-            ]
+            ],
+            "stylePreprocessorOptions": {
+              "includePaths": [
+                "projects/ui/src/styles"
+              ]
+            }
           },
           "configurations": {
             "production": {
