@@ -19,6 +19,11 @@ spring:
     password: ${POSTGRES_PASSWORD}
     hikari:
       maximum-pool-size: 10   # api and worker each hold their own pool
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s   # fail fast instead of hanging a request when Redis is slow
   jackson:
     property-naming-strategy: SNAKE_CASE   # JSON fields are snake_case (API Specification: Format)
 
