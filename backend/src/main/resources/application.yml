@@ -30,6 +30,10 @@ billpay:
       # Ed25519 key pair, kept outside Git. Paths come from .env locally (relative to the repo root).
       private-key-file: ${JWT_PRIVATE_KEY_FILE:}
       public-key-file: ${JWT_PUBLIC_KEY_FILE:}
+    refresh-token:
+      ttl: 7d
+      cookie-name: billpay_refresh
+      cookie-secure: true   # browsers still accept Secure cookies from http://localhost
 
 logging:
   pattern:
