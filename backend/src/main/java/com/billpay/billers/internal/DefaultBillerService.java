@@ -1,7 +1,10 @@
 package com.billpay.billers.internal;
 
 import com.billpay.billers.BillFetchResult;
+import com.billpay.billers.BillerPayResult;
+import com.billpay.billers.BillerStatusResult;
 import com.billpay.billers.BillerService;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -46,5 +49,34 @@ class DefaultBillerService implements BillerService {
                 .filter(biller -> adapters.containsKey(biller.code()))
                 .map(biller -> !"OPEN".equals(executor.breakerState(biller.code())))
                 .orElse(false);
+    }
+
+    @Override
+    public BillerPayResult pay(UUID billerId, String consumerNumber, BigDecimal amount, String reference) {
+        BillerRepository.Biller biller = billers.findById(billerId).orElse(null);
+        BillerAdapter adapter = biller == null ? null : adapters.get(biller.code());
+        if (adapter == null) {
+            return new BillerPayResult.NotProcessed("NOT_CONNECTED");
+        }
+        return executor.call(biller.code(), () -> adapter.pay(consumerNumber, amount, reference),
+                DefaultBillerService::payFailure);
+    }
+
+    /** The one rule that matters most: only a known "not processed" may be retried; the rest is Unknown. */
+    static BillerPayResult payFailure(BillerCallExecutor.Failure failure) {
+        return switch (failure) {
+            case CIRCUIT_OPEN, BUSY, NOT_PROCESSED -> new BillerPayResult.NotProcessed(failure.name());
+            case TIMEOUT, ERROR -> new BillerPayResult.Unknown(failure.name());
+        };
+    }
+
+    @Override
+    public BillerStatusResult status(UUID billerId, String reference) {
+        BillerRepository.Biller biller = billers.findById(billerId).orElse(null);
+        BillerAdapter adapter = biller == null ? null : adapters.get(biller.code());
+        if (adapter == null) {
+            return new BillerStatusResult.Pending("NOT_CONNECTED");
+        }
+        return executor.call(biller.code(), () -> adapter.status(reference), failure -> new BillerStatusResult.Pending(failure.name()));
     }
 }

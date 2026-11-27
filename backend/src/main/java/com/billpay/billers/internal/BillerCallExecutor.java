@@ -9,6 +9,7 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.timelimiter.TimeLimiter;
 import io.github.resilience4j.timelimiter.TimeLimiterConfig;
+import java.net.ConnectException;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -17,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,25 +51,59 @@ class BillerCallExecutor {
         this.settings = settings;
     }
 
-    BillFetchResult fetch(String billerCode, Supplier<BillFetchResult> call) {
+    /** Why a guarded call produced no answer. */
+    enum Failure {
+        /** The breaker is open: the biller was not called at all. */
+        CIRCUIT_OPEN,
+        /** Too many calls in flight to this biller: not called. */
+        BUSY,
+        /** Known not processed: connection refused, or the biller said "busy, retry". */
+        NOT_PROCESSED,
+        /** No answer within the time limit: the biller may have acted. */
+        TIMEOUT,
+        /** Anything else (5xx, unreadable answer): the biller may have acted. */
+        ERROR
+    }
+
+    /**
+     * Runs one call to a biller inside its bulkhead, circuit breaker and time limit. When there is
+     * no answer, {@code onFailure} turns the kind of failure into the caller's result type.
+     */
+    <T> T call(String billerCode, Supplier<T> call, Function<Failure, T> onFailure) {
         Guards g = guards.computeIfAbsent(billerCode, this::newGuards);
-        Callable<BillFetchResult> timed = TimeLimiter.decorateFutureSupplier(g.timeLimiter(),
+        Callable<T> timed = TimeLimiter.decorateFutureSupplier(g.timeLimiter(),
                 () -> CompletableFuture.supplyAsync(call, calls));
-        Callable<BillFetchResult> guarded = Bulkhead.decorateCallable(g.bulkhead(),
-                CircuitBreaker.decorateCallable(g.breaker(), timed));
+        Callable<T> guarded = Bulkhead.decorateCallable(g.bulkhead(), CircuitBreaker.decorateCallable(g.breaker(), timed));
         try {
             return guarded.call();
         } catch (CallNotPermittedException open) {
-            return new BillFetchResult.Unavailable("CIRCUIT_OPEN");
+            return onFailure.apply(Failure.CIRCUIT_OPEN);
         } catch (BulkheadFullException full) {
-            return new BillFetchResult.Unavailable("BUSY");
+            return onFailure.apply(Failure.BUSY);
         } catch (TimeoutException slow) {
             log.warn("Biller {} did not answer within {}", billerCode, settings.timeLimit());
-            return new BillFetchResult.Unavailable("TIMEOUT");
+            return onFailure.apply(Failure.TIMEOUT);
         } catch (Exception failed) {
-            log.warn("Biller {} call failed: {}", billerCode, failed.getMessage());
-            return new BillFetchResult.Unavailable("ERROR");
+            boolean notProcessed = causedBy(failed, BillerNotProcessedException.class) || causedBy(failed, ConnectException.class);
+            log.warn("Biller {} call failed ({}): {}", billerCode, notProcessed ? "not processed" : "outcome unknown", failed.getMessage());
+            return onFailure.apply(notProcessed ? Failure.NOT_PROCESSED : Failure.ERROR);
         }
+    }
+
+    BillFetchResult fetch(String billerCode, Supplier<BillFetchResult> call) {
+        return call(billerCode, call, failure -> new BillFetchResult.Unavailable(switch (failure) {
+            case NOT_PROCESSED -> "ERROR";
+            default -> failure.name();
+        }));
+    }
+
+    private static boolean causedBy(Throwable error, Class<? extends Throwable> type) {
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            if (type.isInstance(t)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** CLOSED (normal), OPEN (not calling) or HALF_OPEN (testing); for biller health (FR-BL-5). */

@@ -1,5 +1,6 @@
 package com.billpay.billers;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
@@ -17,4 +18,13 @@ public interface BillerService {
      * already know is down (BILLER_UNAVAILABLE: "no payment was created").
      */
     boolean isAvailable(UUID billerId);
+
+    /**
+     * Pays the bill at the biller. {@code reference} is always our payment id, so a retry or a
+     * status check refers to the same payment and can never pay twice.
+     */
+    BillerPayResult pay(UUID billerId, String consumerNumber, BigDecimal amount, String reference);
+
+    /** Asks the biller what happened to the payment with this reference. */
+    BillerStatusResult status(UUID billerId, String reference);
 }

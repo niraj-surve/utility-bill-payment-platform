@@ -1,5 +1,6 @@
 package com.billpay.mockbillers.electricity;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Map;
@@ -7,6 +8,9 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -17,18 +21,23 @@ import org.springframework.web.bind.annotation.RestController;
  * occasional 503. Its field names (consumerNo, amountDue, ...) are its own, not the platform's,
  * so the platform's adapter has real translating to do, as it would with a real biller.
  * <p>
- * Payments (POST /payments, GET /payments/{reference}) are added in phase 2.
+ * Payments are stored by the caller's reference, so a retry never pays twice (FR-MB-3).
  */
 @RestController
 @RequestMapping("/electricity")
 class ElectricityController {
 
     private final ElectricityAccounts accounts;
+    private final ElectricityPayments payments;
     private final ElectricityProperties properties;
 
-    ElectricityController(ElectricityAccounts accounts, ElectricityProperties properties) {
+    ElectricityController(ElectricityAccounts accounts, ElectricityPayments payments, ElectricityProperties properties) {
         this.accounts = accounts;
+        this.payments = payments;
         this.properties = properties;
+    }
+
+    record PayRequest(String consumerNo, BigDecimal amount, String reference) {
     }
 
     /** GET /electricity/bills?consumer_number=1000000001: the customer's current bill. */
@@ -45,8 +54,48 @@ class ElectricityController {
             return error(HttpStatus.BAD_REQUEST, "INVALID_CONSUMER_NUMBER", "Consumer number must be 10 digits");
         }
         return accounts.currentBill(consumerNumber)
+                .map(bill -> payments.isPaid(consumerNumber)
+                        ? new ElectricityAccounts.Bill(bill.consumerNo(), bill.customerName(), bill.billNo(), bill.billDate(),
+                                bill.dueDate(), bill.amountDue(), "PAID", false)
+                        : bill)
                 .<ResponseEntity<?>>map(ResponseEntity::ok)
                 .orElseGet(() -> error(HttpStatus.NOT_FOUND, "CONSUMER_NOT_FOUND", "No such consumer"));
+    }
+
+    /**
+     * POST /electricity/payments: pay a bill. 200 ACCEPTED with a receipt number, or 4xx with the
+     * reason. A 503 TEMPORARILY_UNAVAILABLE is sent before anything is processed.
+     */
+    @PostMapping("/payments")
+    ResponseEntity<?> pay(@RequestHeader(name = "X-Api-Key", required = false) String apiKey,
+            @RequestBody PayRequest request) {
+        if (!validKey(apiKey)) {
+            return error(HttpStatus.UNAUTHORIZED, "INVALID_API_KEY", "Missing or wrong X-Api-Key");
+        }
+        if (ThreadLocalRandom.current().nextDouble() < properties.outageRate()) {
+            return error(HttpStatus.SERVICE_UNAVAILABLE, "TEMPORARILY_UNAVAILABLE", "Billing system busy, retry later");
+        }
+        if (request.reference() == null || request.consumerNo() == null || request.amount() == null) {
+            return error(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "consumerNo, amount and reference are required");
+        }
+        return switch (payments.pay(request.consumerNo(), request.amount(), request.reference())) {
+            case ElectricityPayments.Outcome.Accepted accepted -> ResponseEntity.ok(accepted.payment());
+            case ElectricityPayments.Outcome.Refused refused -> error(
+                    "CONSUMER_NOT_FOUND".equals(refused.errorCode()) ? HttpStatus.NOT_FOUND : HttpStatus.UNPROCESSABLE_CONTENT,
+                    refused.errorCode(), refused.message());
+        };
+    }
+
+    /** GET /electricity/payments/{reference}: did the company take this payment? */
+    @GetMapping("/payments/{reference}")
+    ResponseEntity<?> payment(@RequestHeader(name = "X-Api-Key", required = false) String apiKey,
+            @PathVariable String reference) {
+        if (!validKey(apiKey)) {
+            return error(HttpStatus.UNAUTHORIZED, "INVALID_API_KEY", "Missing or wrong X-Api-Key");
+        }
+        return payments.find(reference)
+                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .orElseGet(() -> error(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "No payment with this reference"));
     }
 
     /** Compares in constant time, so the key cannot be guessed from how fast a wrong one fails. */

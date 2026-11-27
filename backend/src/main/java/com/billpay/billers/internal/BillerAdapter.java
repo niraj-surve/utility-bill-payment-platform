@@ -1,6 +1,9 @@
 package com.billpay.billers.internal;
 
 import com.billpay.billers.BillFetchResult;
+import com.billpay.billers.BillerPayResult;
+import com.billpay.billers.BillerStatusResult;
+import java.math.BigDecimal;
 
 /**
  * One biller's translator: speaks that biller's protocol and format, and answers in the platform's
@@ -9,7 +12,8 @@ import com.billpay.billers.BillFetchResult;
  * <p>
  * An adapter returns definite answers ({@code Found}, {@code ConsumerNotFound}) and throws for
  * anything else (5xx, bad response), so the circuit breaker can count it as a failure.
- * The full BillerClient interface (pay, status) grows in phase 2.
+ * For payments the adapter itself sorts definite refusals from "known not processed" answers;
+ * timeouts and anything ambiguous become Unknown in {@link BillerCallExecutor}.
  */
 interface BillerAdapter {
 
@@ -17,4 +21,8 @@ interface BillerAdapter {
     String code();
 
     BillFetchResult fetchBill(String consumerNumber);
+
+    BillerPayResult pay(String consumerNumber, BigDecimal amount, String reference);
+
+    BillerStatusResult status(String reference);
 }

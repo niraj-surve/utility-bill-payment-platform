@@ -1,12 +1,15 @@
 package com.billpay.billers.internal;
 
 import com.billpay.billers.BillFetchResult;
+import com.billpay.billers.BillerPayResult;
+import com.billpay.billers.BillerStatusResult;
 import com.billpay.billers.FetchedBill;
 import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.Map;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
@@ -63,6 +66,64 @@ class ElectricityAdapter implements BillerAdapter {
                         default -> throw new BillerCallException("Electricity biller answered " + status);
                     };
                 });
+    }
+
+    /**
+     * POST /payments with our payment id as reference. A 4xx with a reason is a definite refusal;
+     * "busy" (503 TEMPORARILY_UNAVAILABLE) and a refused key mean nothing was processed; anything
+     * else is thrown, so the executor reports Unknown.
+     */
+    @Override
+    public BillerPayResult pay(String consumerNumber, BigDecimal amount, String reference) {
+        return http.post()
+                .uri("/payments")
+                .header("X-Api-Key", apiKey)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("consumerNo", consumerNumber, "amount", amount, "reference", reference))
+                .exchange((request, response) -> {
+                    int status = response.getStatusCode().value();
+                    JsonNode body = readOrNull(response.getBody().readAllBytes());
+                    String code = body == null ? "" : body.path("errorCode").asString("");
+                    if (status == 200 && body != null && "ACCEPTED".equals(body.path("status").asString(""))) {
+                        return new BillerPayResult.Accepted(body.path("receiptNo").asString());
+                    }
+                    if ((status == 404 || status == 409 || status == 422) && !code.isEmpty()) {
+                        return new BillerPayResult.Rejected(code);
+                    }
+                    if ((status == 503 && "TEMPORARILY_UNAVAILABLE".equals(code)) || status == 401) {
+                        throw new BillerNotProcessedException("Electricity biller did not process: " + status + " " + code);
+                    }
+                    throw new BillerCallException("Electricity biller answered " + status + " " + code);
+                });
+    }
+
+    /** GET /payments/{reference}: what happened to our payment. */
+    @Override
+    public BillerStatusResult status(String reference) {
+        return http.get()
+                .uri("/payments/{reference}", reference)
+                .header("X-Api-Key", apiKey)
+                .accept(MediaType.APPLICATION_JSON)
+                .exchange((request, response) -> {
+                    int status = response.getStatusCode().value();
+                    JsonNode body = readOrNull(response.getBody().readAllBytes());
+                    if (status == 200 && body != null && "ACCEPTED".equals(body.path("status").asString(""))) {
+                        return new BillerStatusResult.Accepted(money(body.path("amount").decimalValue()),
+                                body.path("receiptNo").asString());
+                    }
+                    if (status == 404) {
+                        return new BillerStatusResult.NotFound();
+                    }
+                    throw new BillerCallException("Electricity biller status answered " + status);
+                });
+    }
+
+    private static JsonNode readOrNull(byte[] bytes) {
+        try {
+            return bytes.length == 0 ? null : JSON.readTree(bytes);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private static FetchedBill toBill(String body) {
