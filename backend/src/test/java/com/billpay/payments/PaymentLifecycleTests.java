@@ -1,0 +1,160 @@
+package com.billpay.payments;
+
+import static com.billpay.payments.PaymentTestSupport.BILLER;
+import static com.billpay.payments.PaymentTestSupport.customerWithBill;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+
+import com.billpay.TestcontainersConfiguration;
+import com.billpay.billers.BillerPayResult;
+import com.billpay.billers.BillerService;
+import com.billpay.billers.BillerStatusResult;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.client.RestTestClient;
+
+/**
+ * The whole money flow with the biller's answers scripted: webhook, biller job, status checks,
+ * receipt, bill marked paid. Everything except the biller is real (database, jobs, state machine).
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureRestTestClient
+@Import(TestcontainersConfiguration.class)
+class PaymentLifecycleTests {
+
+    @Autowired
+    RestTestClient client;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @MockitoBean
+    BillerService billers;
+
+    @BeforeEach
+    void billerUp() {
+        when(billers.isAvailable(any())).thenReturn(true);
+    }
+
+    @Test
+    void happyPathEndsCompletedWithAReceiptAndThePaidBill() {
+        PaymentTestSupport.Customer c = customerWithBill(client, jdbc, billers, "1845.00");
+        when(billers.pay(eq(BILLER), eq(c.consumerNumber()), eq(new BigDecimal("1845.00")), any()))
+                .thenReturn(new BillerPayResult.Accepted("ER-777"));
+
+        String id = payAndConfirmAtGateway(c);
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> "COMPLETED".equals(stateOf(id)));
+        client.get().uri("/api/v1/payments/" + id).header("Authorization", "Bearer " + c.token()).exchange()
+                .expectBody()
+                .jsonPath("$.display_status").isEqualTo("Paid")
+                .jsonPath("$.receipt_number").value(String.class, n -> assertThat(n).startsWith("BP-"))
+                .jsonPath("$.receipt_url").isEqualTo("/api/v1/payments/" + id + "/receipt")
+                .jsonPath("$.timeline[*].state").isEqualTo(java.util.List.of(
+                        "INITIATED", "GATEWAY_PAID", "BILLER_CONFIRMED", "COMPLETED"));
+        assertThat(jdbc.sql("SELECT status FROM billing.bill WHERE id = :id").param("id", c.billId())
+                .query(String.class).single()).isEqualTo("PAID");
+        assertThat(jdbc.sql("SELECT biller_receipt FROM payments.receipt WHERE payment_id = CAST(:id AS uuid)")
+                .param("id", id).query(String.class).single()).isEqualTo("ER-777");
+    }
+
+    @Test
+    void aBillerRefusalHeadsForARefund() {
+        PaymentTestSupport.Customer c = customerWithBill(client, jdbc, billers, "1845.00");
+        when(billers.pay(any(), eq(c.consumerNumber()), any(), any())).thenReturn(new BillerPayResult.Rejected("BILL_ALREADY_PAID"));
+
+        String id = payAndConfirmAtGateway(c);
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> "REFUND_PENDING".equals(stateOf(id)));
+    }
+
+    @Test
+    void aTimeoutIsNeverAFailureTheStatusCheckFindsThePayment() {
+        PaymentTestSupport.Customer c = customerWithBill(client, jdbc, billers, "1845.00");
+        when(billers.pay(any(), eq(c.consumerNumber()), any(), any())).thenReturn(new BillerPayResult.Unknown("TIMEOUT"));
+
+        String id = payAndConfirmAtGateway(c);
+        await().atMost(Duration.ofSeconds(10)).until(() -> "BILLER_UNKNOWN".equals(stateOf(id)));
+        client.get().uri("/api/v1/payments/" + id).header("Authorization", "Bearer " + c.token()).exchange()
+                .expectBody().jsonPath("$.display_status").isEqualTo("We are confirming this with your biller");
+
+        when(billers.status(BILLER, id)).thenReturn(new BillerStatusResult.Accepted(new BigDecimal("1845.00"), "ER-888"));
+        runStatusCheckNow(id);
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> "COMPLETED".equals(stateOf(id)));
+    }
+
+    @Test
+    void aDifferentAmountAtTheBillerGoesToManualReview() {
+        PaymentTestSupport.Customer c = customerWithBill(client, jdbc, billers, "1845.00");
+        when(billers.pay(any(), eq(c.consumerNumber()), any(), any())).thenReturn(new BillerPayResult.Unknown("ERROR"));
+
+        String id = payAndConfirmAtGateway(c);
+        await().atMost(Duration.ofSeconds(10)).until(() -> "BILLER_UNKNOWN".equals(stateOf(id)));
+        when(billers.status(BILLER, id)).thenReturn(new BillerStatusResult.Accepted(new BigDecimal("1800.00"), "ER-9"));
+        runStatusCheckNow(id);
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> "MANUAL_REVIEW".equals(stateOf(id)));
+    }
+
+    @Test
+    void notProcessedIsRetriedAndRefundedWhenTheBudgetRunsOut() {
+        PaymentTestSupport.Customer c = customerWithBill(client, jdbc, billers, "1845.00");
+        when(billers.pay(any(), eq(c.consumerNumber()), any(), any())).thenReturn(new BillerPayResult.NotProcessed("NOT_PROCESSED"));
+
+        String id = payAndConfirmAtGateway(c);
+        // The first attempt failed: a retry is scheduled about a minute later, the payment waits.
+        await().atMost(Duration.ofSeconds(10)).until(() -> jobAttempts("biller-pay:" + id) == 1 && "PENDING".equals(jobStatus("biller-pay:" + id)));
+        assertThat(stateOf(id)).isEqualTo("GATEWAY_PAID");
+
+        // Jump to the last attempt: still not processed, so the customer gets a refund.
+        jdbc.sql("UPDATE scheduler.job SET attempts = 5, run_at = now() WHERE dedupe_key = :k").param("k", "biller-pay:" + id).update();
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> "REFUND_PENDING".equals(stateOf(id)));
+    }
+
+    private String payAndConfirmAtGateway(PaymentTestSupport.Customer c) {
+        record Started(String id, Map<String, Object> checkout) {
+        }
+        Started started = client.post().uri("/api/v1/payments")
+                .header("Authorization", "Bearer " + c.token())
+                .header("Idempotency-Key", "key-" + UUID.randomUUID())
+                .body(Map.of("bill_id", c.billId(), "amount", "1845.00"))
+                .exchange().expectStatus().isCreated()
+                .returnResult(Started.class).getResponseBody();
+        client.post().uri("/api/v1/dev/gateway/orders/" + started.checkout().get("order_id") + "/pay")
+                .header("Authorization", "Bearer " + c.token())
+                .exchange().expectStatus().isAccepted();
+        return started.id();
+    }
+
+    private void runStatusCheckNow(String paymentId) {
+        await().atMost(Duration.ofSeconds(5)).until(() -> jobStatus("biller-status:" + paymentId) != null);
+        jdbc.sql("UPDATE scheduler.job SET run_at = now() WHERE dedupe_key = :k").param("k", "biller-status:" + paymentId).update();
+    }
+
+    private String stateOf(String paymentId) {
+        return jdbc.sql("SELECT state FROM payments.payment WHERE id = CAST(:id AS uuid)").param("id", paymentId).query(String.class).single();
+    }
+
+    private String jobStatus(String key) {
+        return jdbc.sql("SELECT status FROM scheduler.job WHERE dedupe_key = :k").param("k", key).query(String.class).optional().orElse(null);
+    }
+
+    private int jobAttempts(String key) {
+        return jdbc.sql("SELECT attempts FROM scheduler.job WHERE dedupe_key = :k").param("k", key).query(Integer.class).optional().orElse(0);
+    }
+}
