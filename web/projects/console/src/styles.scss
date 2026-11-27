@@ -1,3 +1,20 @@
 // Shared design tokens and base styles from the ui library (UI/UX Design: Style guide).
 @use 'tokens';
 @use 'base';
+
+// Console density (UI/UX Design: console tables use the 8 px row padding step).
+.c-table { width: 100%; border-collapse: collapse; background: var(--bp-surface); border: 1px solid var(--bp-border); border-radius: var(--bp-radius); }
+.c-table th, .c-table td { text-align: left; padding: var(--bp-space-2) var(--bp-space-3); border-bottom: 1px solid var(--bp-border); font-size: var(--bp-size-sm); vertical-align: top; }
+.c-table th { background: var(--bp-background); font-weight: 700; }
+.c-table td.num, .c-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.c-toolbar { display: flex; gap: var(--bp-space-3); align-items: flex-end; flex-wrap: wrap; margin-bottom: var(--bp-space-4); }
+.c-toolbar .bp-field { margin: 0; }
+.c-toolbar input, .c-toolbar select { min-height: 36px; }
+.c-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--bp-space-4); }
+.c-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--bp-space-3); margin-bottom: var(--bp-space-5); }
+.c-card { background: var(--bp-surface); border: 1px solid var(--bp-border); border-radius: var(--bp-radius); padding: var(--bp-space-4); }
+.c-card .value { font-size: var(--bp-size-xl); font-weight: 700; }
+.c-state { font-family: ui-monospace, monospace; font-size: var(--bp-size-xs); background: var(--bp-background); border: 1px solid var(--bp-border); border-radius: 4px; padding: 1px 6px; }
+.c-actions { display: flex; gap: var(--bp-space-2); flex-wrap: wrap; margin: var(--bp-space-3) 0; }
+.c-muted { color: var(--bp-text-muted); }
+pre.c-pre { white-space: pre-wrap; word-break: break-word; font-size: var(--bp-size-xs); margin: 0; }

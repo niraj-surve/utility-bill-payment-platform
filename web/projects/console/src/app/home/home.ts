@@ -1,18 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Session } from 'api-client';
+import { BillerHome } from '../biller/biller';
+import { Dashboard } from '../dashboard/dashboard';
 
-/** The console's landing page. The operator dashboard and the biller area grow in phase 5. */
+/** The console's landing page: the dashboard for staff, the biller's own overview for biller users. */
 @Component({
   selector: 'app-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <h1>Welcome</h1>
-    @if (isBiller()) {
-      <p>Your payments received, daily settlements and disputes will appear here.</p>
-    } @else {
-      <p>Payment counts, the work queue and reconciliation results will appear here.</p>
-    }
-  `,
+  imports: [Dashboard, BillerHome],
+  template: `@if (isBiller()) { <app-biller-home /> } @else { <app-dashboard /> }`,
 })
 export class Home {
   private readonly session = inject(Session);

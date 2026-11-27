@@ -12,8 +12,20 @@ interface NavItem {
  * Persistent left navigation and a wide work area (UI/UX Design: Layout). Each role sees only its
  * own areas; supervisor-only items are hidden from operators, and the API enforces the same rule.
  */
+const STAFF = ['OPERATOR', 'SUPERVISOR'];
 const NAV: NavItem[] = [
-  { label: 'Dashboard', path: '/', roles: ['OPERATOR', 'SUPERVISOR', 'BILLER_USER'] },
+  { label: 'Dashboard', path: '/', roles: STAFF },
+  { label: 'Work queue', path: '/queue', roles: STAFF },
+  { label: 'Payments', path: '/payments', roles: STAFF },
+  { label: 'Refund approvals', path: '/refunds', roles: STAFF },
+  { label: 'Disputes', path: '/disputes', roles: STAFF },
+  { label: 'Reconciliation', path: '/reconciliation', roles: STAFF },
+  { label: 'Billers', path: '/billers', roles: STAFF },
+  { label: 'Jobs', path: '/jobs', roles: STAFF },
+  { label: 'Users', path: '/users', roles: ['SUPERVISOR'] },
+  { label: 'Audit trail', path: '/audit', roles: ['SUPERVISOR'] },
+  { label: 'My biller', path: '/biller', roles: ['BILLER_USER'] },
+  { label: 'Disputes', path: '/biller/disputes', roles: ['BILLER_USER'] },
 ];
 
 const ROLE_NAMES: Record<string, string> = {
